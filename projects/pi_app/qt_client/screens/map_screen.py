@@ -1,3 +1,54 @@
+import os
+import sys
+from PyQt5.QtWidgets import QLineEdit, QApplication, QMainWindow
+from PyQt5.QtCore import Qt, QProcess, QProcessEnvironment, QEvent, QTimer
+from PyQt5.QtGui import QGuiApplication
+os.environ["QT_IM_MODULE"] = "qtvirtualkeyboard"
+def _has_qt_virtual_keyboard() -> bool:
+    if os.environ.get("QT_IM_MODULE", "").lower() == "qtvirtualkeyboard":
+        return True
+    if sys.platform == "darwin":
+        return True
+    return False
+
+from widgets.keyboard import AlphaNeumericVirtualKeyboard
+
+class VirtualKeyboardLineEdit(QLineEdit):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._keyboard_process = None
+        self.setAttribute(Qt.WA_InputMethodEnabled, True)
+        self._use_qt_vk = _has_qt_virtual_keyboard()
+        self._custom_keyboard = AlphaNeumericVirtualKeyboard(source=self)
+        self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
+        self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self._keyboard_showing = False  # Track if keyboard is being shown
+
+    def focusInEvent(self, event: QEvent):
+        super().focusInEvent(event)
+        if not self._keyboard_showing:
+            self._keyboard_showing = True
+            self._custom_keyboard.display(source=self)
+            self._custom_keyboard.raise_()
+            self._custom_keyboard.show()
+
+    def focusOutEvent(self, event: QEvent):
+        super().focusOutEvent(event)
+        # Only hide keyboard if we're not currently showing it
+        # This prevents the keyboard from closing when it gains focus
+        if self._custom_keyboard and not self._keyboard_showing:
+            self._custom_keyboard.hide()
+        # Reset the flag after a short delay to allow keyboard to be closed normally
+        if self._keyboard_showing:
+            QTimer.singleShot(100, lambda: setattr(self, '_keyboard_showing', False))
+
+    def closeKeyboard(self):
+        """Method to manually close the keyboard"""
+        if self._custom_keyboard:
+            self._custom_keyboard.hide()
+            self._keyboard_showing = False
+
+
 # qt_client/screens/map_screen.py
 import sys
 import os
@@ -22,28 +73,6 @@ import time
 import io 
 
 Image.MAX_IMAGE_PIXELS = None
-
-class VirtualKeyboardLineEdit(QLineEdit):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.keyboard_process = None
-
-    def focusInEvent(self, event):
-        super().focusInEvent(event)
-        if self.keyboard_process is None or self.keyboard_process.state() == QProcess.NotRunning:
-            try:
-                self.keyboard_process = QProcess()
-                self.keyboard_process.setProcessEnvironment(QProcessEnvironment.systemEnvironment())
-                self.keyboard_process.start("onboard")
-            except Exception as e:
-                print(e)
-
-    def focusOutEvent(self, event):
-        super().focusOutEvent(event)
-        if self.keyboard_process is not None and self.keyboard_process.state() == QProcess.Running:
-            self.keyboard_process.terminate()
-            self.keyboard_process.waitForFinished(1000)
-            self.keyboard_process = None
 
 class MapScreen(QWidget):
     def __init__(self, api_base_url, return_home_callback=None):
