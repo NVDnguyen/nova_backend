@@ -1,3 +1,63 @@
+import os
+import sys
+from PyQt5.QtWidgets import QLineEdit, QApplication, QMainWindow
+from PyQt5.QtCore import Qt, QProcess, QProcessEnvironment, QEvent, QTimer
+from PyQt5.QtGui import QGuiApplication
+os.environ["QT_IM_MODULE"] = "qtvirtualkeyboard"
+def _has_qt_virtual_keyboard() -> bool:
+    if os.environ.get("QT_IM_MODULE", "").lower() == "qtvirtualkeyboard":
+        return True
+    if sys.platform == "darwin":
+        return True
+    return False
+
+from widgets.keyboard import AlphaNeumericVirtualKeyboard
+OldQLineEdit=QLineEdit
+class VirtualKeyboardLineEdit(OldQLineEdit):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._keyboard_process = None
+        self.setAttribute(Qt.WA_InputMethodEnabled, True)
+        self._use_qt_vk = _has_qt_virtual_keyboard()
+        self._custom_keyboard = AlphaNeumericVirtualKeyboard(source=self)
+        self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
+        self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self._keyboard_showing = False  # Track if keyboard is being shown
+    def focusInEvent(self, a0):
+        super().focusInEvent(a0)
+        print("focused")
+    def mousePressEvent(self, event: QEvent):
+        super().mousePressEvent(event)
+        print("clicked")
+        print(not self._keyboard_showing)
+        print(self._custom_keyboard.isHidden)
+        print(not self._custom_keyboard.hasFocus())
+        if not self._keyboard_showing or self._custom_keyboard.isHidden or not self._custom_keyboard.hasFocus():
+            self._keyboard_showing = True
+            self._custom_keyboard.display(source=self)
+            self._custom_keyboard.raise_()
+            self._custom_keyboard.show()
+
+    def focusOutEvent(self, event: QEvent):
+        super().focusOutEvent(event)
+        print("out focus")
+        # Only hide keyboard if we're not currently showing it
+        # This prevents the keyboard from closing when it gains focus
+        if self._custom_keyboard.hasFocus() or self.hasFocus():
+            return
+        if self._custom_keyboard and not self._keyboard_showing:
+            self.closeKeyboard()
+        # Reset the flag after a short delay to allow keyboard to be closed normally
+        if self._keyboard_showing:
+            QTimer.singleShot(100, lambda: setattr(self, '_keyboard_showing', False))
+
+    def closeKeyboard(self):
+        """Method to manually close the keyboard"""
+        if self._custom_keyboard:
+            self._custom_keyboard.hide()
+            self._keyboard_showing = False
+from PyQt5 import QtWidgets
+QtWidgets.QLineEdit = VirtualKeyboardLineEdit
 # main.py
 # The main application logic (activity).
 
