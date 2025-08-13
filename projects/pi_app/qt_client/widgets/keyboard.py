@@ -49,9 +49,19 @@ class KeyButton(QtWidgets.QPushButton):
 
     def keyDisabled(self, flag):
         self.setDisabled(flag)
-
+from PyQt5.QtCore import pyqtSignal
+from PyQt5.QtCore import Qt
 
 class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
+    focusChanged = pyqtSignal(bool) 
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.focusChanged.emit(True)
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.focusChanged.emit(False)
     def __init__(self, source, x_pos=0, y_pos=0, parent=None):
         super(AlphaNeumericVirtualKeyboard, self).__init__(parent)
         self.setSizePolicy(QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed))

@@ -23,10 +23,16 @@ class VirtualKeyboardLineEdit(QLineEdit):
         self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
         self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self._keyboard_showing = False  # Track if keyboard is being shown
-
-    def focusInEvent(self, event: QEvent):
-        super().focusInEvent(event)
-        if not self._keyboard_showing:
+    def focusInEvent(self, a0):
+        super().focusInEvent(a0)
+        print("focused")
+    def mousePressEvent(self, event: QEvent):
+        super().mousePressEvent(event)
+        print("clicked")
+        print(not self._keyboard_showing)
+        print(self._custom_keyboard.isHidden)
+        print(not self._custom_keyboard.hasFocus())
+        if not self._keyboard_showing or self._custom_keyboard.isHidden or not self._custom_keyboard.hasFocus():
             self._keyboard_showing = True
             self._custom_keyboard.display(source=self)
             self._custom_keyboard.raise_()
@@ -34,10 +40,13 @@ class VirtualKeyboardLineEdit(QLineEdit):
 
     def focusOutEvent(self, event: QEvent):
         super().focusOutEvent(event)
+        print("out focus")
         # Only hide keyboard if we're not currently showing it
         # This prevents the keyboard from closing when it gains focus
+        if self._custom_keyboard.hasFocus() or self.hasFocus():
+            return
         if self._custom_keyboard and not self._keyboard_showing:
-            self._custom_keyboard.hide()
+            self.closeKeyboard()
         # Reset the flag after a short delay to allow keyboard to be closed normally
         if self._keyboard_showing:
             QTimer.singleShot(100, lambda: setattr(self, '_keyboard_showing', False))
