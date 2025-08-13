@@ -27,13 +27,22 @@ class AuthScreen(QWidget):
 
     def init_ui(self):
         """Initializes the UI components and layout."""
+        # Set all backgrounds to white
+        self.setStyleSheet("""
+            QWidget, QFrame, QScrollArea, QStackedWidget, QLabel, QLineEdit, QPushButton {
+                background: #fff;
+            }
+        """)
+
         main_layout = QHBoxLayout(self)
         main_layout.setAlignment(Qt.AlignCenter)
 
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setStyleSheet("background: #fff;")
 
         self.stacked_widget = QStackedWidget()
+        self.stacked_widget.setStyleSheet("background: #fff;")
 
         # Create the three auth views
         self.card_login_widget = self._create_card_login_widget()
@@ -46,10 +55,29 @@ class AuthScreen(QWidget):
         self.stacked_widget.addWidget(self.register_widget)
 
         self.scroll_area.setWidget(self.stacked_widget)
-        main_layout.addWidget(self.scroll_area)
-        
+        # Add the auth forms (left side)
+        main_layout.addWidget(self.scroll_area, stretch=2)
+
+        # Add logo on the right side
+        self.logo_label = QLabel()
+        self.logo_label.setObjectName("logo_label")
+        self.logo_label.setAlignment(Qt.AlignCenter)
+        from PyQt5.QtGui import QPixmap
+        import os
+        logo_path = os.path.abspath(os.path.join(os.path.dirname(__file__), 'assets/logo.jpg'))
+        if os.path.exists(logo_path):
+            self._original_logo_pixmap = QPixmap(logo_path)
+            # Set initial scaled pixmap
+            self.logo_label.setPixmap(self._original_logo_pixmap.scaled(400, 400, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            self.logo_label.setText("[Logo]")
+        from PyQt5.QtWidgets import QSizePolicy
+        self.logo_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.logo_label.setStyleSheet("background: #fff;")
+        main_layout.addWidget(self.logo_label, stretch=3)
+
         self.set_default_screen()
-        
+
         # Responsive font size
         self.resizeEvent = self._on_resize
         self._on_resize()
@@ -59,10 +87,15 @@ class AuthScreen(QWidget):
         # Responsive font size: shrink on small screens
         font_size = max(10, min(16, width // 35))
         title_font_size = max(12, min(22, width // 20))
-        self.setStyleSheet(f"""
-            QLabel#title_label {{ font-size: {title_font_size}px; }}
-            QLineEdit, QPushButton {{ font-size: {font_size}px; }}
-        """)
+        # Only update font size, not background
+        self.setStyleSheet(self.styleSheet() + f"\nQLabel#title_label {{ font-size: {title_font_size}px; }}\nQLineEdit, QPushButton {{ font-size: {font_size}px; }}")
+        # Dynamically scale the logo to fit the available space
+        if hasattr(self, 'logo_label') and hasattr(self, '_original_logo_pixmap'):
+            w = self.logo_label.width()
+            h = self.logo_label.height()
+            if w > 0 and h > 0:
+                scaled = self._original_logo_pixmap.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                self.logo_label.setPixmap(scaled)
 
     def _create_form_container(self, title_text, form_layout, primary_button, links_layout):
         """Helper to create a consistent container for auth forms."""
@@ -91,19 +124,36 @@ class AuthScreen(QWidget):
 
     def _create_card_login_widget(self):
         """Creates the widget for card-based login."""
+        from PyQt5.QtWidgets import QFormLayout, QHBoxLayout, QVBoxLayout, QWidget
         form_layout = QFormLayout()
         form_layout.setSpacing(7)
         self.card_id_input = QLineEdit()
         self.card_id_input.setPlaceholderText("Scan or enter your card ID")
         self.card_id_input.setMinimumHeight(40)
         self.card_id_input.setSizePolicy(self.card_id_input.sizePolicy().horizontalPolicy(), 1)
-        form_layout.addRow("Card ID:", self.card_id_input)
 
+        # Center the input field using a container widget
+        card_id_container = QWidget()
+        card_id_hbox = QHBoxLayout(card_id_container)
+        card_id_hbox.setContentsMargins(0, 0, 0, 0)
+        card_id_hbox.setAlignment(Qt.AlignCenter)
+        card_id_hbox.addWidget(self.card_id_input)
+        form_layout.addRow("Card ID:", card_id_container)
+
+        # Center the login button using a container widget
         login_button = QPushButton("Login with Card")
         login_button.setObjectName("checkout_button")
         login_button.setMinimumHeight(44)
         login_button.setSizePolicy(login_button.sizePolicy().horizontalPolicy(), 1)
         login_button.clicked.connect(self._on_card_login_clicked)
+        login_btn_container = QWidget()
+        login_btn_hbox = QHBoxLayout(login_btn_container)
+        login_btn_hbox.setContentsMargins(0, 0, 0, 0)
+        login_btn_hbox.setAlignment(Qt.AlignCenter)
+        login_btn_hbox.addWidget(login_button)
+
+        # Add the button row to the form layout
+        form_layout.addRow("", login_btn_container)
 
         links_layout = QHBoxLayout()
         links_layout.setAlignment(Qt.AlignCenter)
@@ -262,3 +312,7 @@ class AuthScreen(QWidget):
     def guest_login(self):
         # Simulate guest login success immediately
         self.handle_login_success("guest", "guest", "Logged in as guest.")
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._on_resize(event)
