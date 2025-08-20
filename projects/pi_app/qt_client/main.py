@@ -96,13 +96,26 @@ class ShoppingCartApp(QMainWindow):
         self.products_in_cart = []
 
         # --- UI Setup ---
-        self.setWindowTitle("Shopping Application")
+        self.setWindowTitle("Smart Cart")
         self.setGeometry(100, 100, 1200, 650) # Adjusted height slightly for potential home screen content
         self.setMinimumSize(400, 300)  # Ensure window is resizable
 
+        # Create a container widget and layout for headline + stacked widget
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.headline_label = QLabel("Smart Cart By Nova")
+        self.headline_label.setAlignment(Qt.AlignCenter)
+        self.headline_label.setStyleSheet("font-size: 32px; font-weight: bold; padding: 16px; background: #f5f5f5;")
+        layout.addWidget(self.headline_label)
+
         self.stacked_widget = QStackedWidget()
-        self.setCentralWidget(self.stacked_widget)
-        
+        layout.addWidget(self.stacked_widget)
+
+        self.setCentralWidget(container)
+
         # Create Home Screen Page FIRST, as it contains the serial output widget
         self.home_screen = HomeScreen()
         self.stacked_widget.addWidget(self.home_screen)
