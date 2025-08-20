@@ -165,8 +165,10 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
         # Center bottom by default
         screen = QtWidgets.QApplication.primaryScreen()
         screen_geom = screen.availableGeometry()
-        keyboard_width = self.width() if self.width() > 0 else screen_geom.width()//2
-        keyboard_height = self.height() if self.height() > 0 else screen_geom.height()//2
+        keyboard_width = self.width() if self.width() > 0 else screen_geom.width()//4
+        keyboard_height = self.height() if self.height() > 0 else screen_geom.height()//4
+        print(keyboard_width,keyboard_height)
+        print(screen_geom.width(),screen_geom.height())
         x_pos = (screen_geom.width() - keyboard_width) // 2
         y_pos = screen_geom.height() - keyboard_height - 20
         self.x_pos = x_pos
