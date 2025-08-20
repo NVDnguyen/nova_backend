@@ -167,8 +167,8 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
         screen_geom = screen.availableGeometry()
         keyboard_width = self.width() if self.width() > 0 else screen_geom.width()//4
         keyboard_height = self.height() if self.height() > 0 else screen_geom.height()//4
-        self.setMaximumWidth(keyboard_width)
-        self.setMaximumHeight(keyboard_height)
+        self.setFixedWidth(keyboard_width)
+        self.setFixedHeight(keyboard_height)
         print(keyboard_width,keyboard_height)
         print(screen_geom.width(),screen_geom.height())
         x_pos = max((screen_geom.width() - keyboard_width) // 2,0)
