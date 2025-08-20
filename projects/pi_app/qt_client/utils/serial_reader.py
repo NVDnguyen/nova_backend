@@ -9,10 +9,10 @@ from threading import Thread, Event
 import re
 import numpy as np
 ANCHORS = [
-    (0, 0),
-    (0, 5000),
-    (5500, 5000),
-    (4750, 0)
+    (1000, 3050),
+    (3270, 3050),
+    (1000, 0),
+    (3270, -150)
 ]
 
 MAX_RANGE = 8000  
