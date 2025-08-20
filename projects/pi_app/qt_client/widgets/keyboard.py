@@ -1,6 +1,6 @@
 """ui module (Qt5, debugged)
 - Keep PyQt5
-- Fix Caps key filter ('CAPS' -> 'Caps')
+- Fix Caps key filter ('⇪' -> '⇪')
 - Safer text insertion for QLineEdit/QTextEdit using insert()/insertPlainText()
 - Use Qt.Key_Return for Enter; Qt.Key_Space for Space
 - Make backspace send both press & release
@@ -22,14 +22,14 @@ class KeyButton(QtWidgets.QPushButton):
         self._key = key
         self.set_key(key)
         self.clicked.connect(self.emit_key)
-        if key == "Backspace":
-            self.setStyleSheet("QPushButton {min-width: 100px;font-size: 20px; font-family: Noto Sans CJK JP;max-width: 200px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+        if key == '⌫':
+            self.setStyleSheet(f"QPushButton {{min-width: 100px;font-size: 20px; font-family: Noto Sans CJK JP;max-width: 200px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         elif key == "  ":  # Enter
-            self.setStyleSheet("QPushButton {min-width: 100px;font-size: 20px;font-family: Noto Sans CJK JP; max-width: 200px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+            self.setStyleSheet(f"QPushButton {{min-width: 100px;font-size: 20px;font-family: Noto Sans CJK JP; max-width: 200px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         elif key == " ":  # Space
-            self.setStyleSheet("QPushButton {min-width: 450px;font-size: 20px;font-family: Noto Sans CJK JP; max-width: 550px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+            self.setStyleSheet(f"QPushButton {{min-width: 450px;font-size: 20px;font-family: Noto Sans CJK JP; max-width: 550px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         else:
-            self.setStyleSheet("QPushButton {min-width: 80px;font-size: 20px;font-family: Noto Sans CJK JP; max-width: 80px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+            self.setStyleSheet(f"QPushButton {{min-width: 80px;font-size: 20px;font-family: Noto Sans CJK JP; max-width: 80px; min-height:40px; max-height: 40px; border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         self.setFocusPolicy(QtCore.Qt.NoFocus)
 
     def set_key(self, key):
@@ -82,10 +82,20 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
         self.animationSignal = SignalAnimation()
         self.animationSignalForClose = SignalAnimation()
         self.callback_method = None
-        self.back_button = KeyButton("Backspace", self)
-        self.caps_button = KeyButton("Caps", self)
-        self.sym_button = KeyButton("?!@#", self)
-        self.close_button = KeyButton("Close", self)
+        
+        # Initialize sizing attributes
+        self.btn_height = 40
+        self.btn_width = 80
+        self.space_width = 450
+        self.enter_width = 100
+        self.sym_width = 120
+        self.border_width = 3
+        self.font_size = 20
+        
+        self.back_button = KeyButton('⌫', self)
+        self.caps_button = KeyButton('⇪', self)
+        self.sym_button = KeyButton("@", self)
+        self.close_button = KeyButton('✖', self)
         self.sym_state = False
         self.caps_state = False
         self.isHidden = True
@@ -95,7 +105,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
             ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.'],
             ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '⌫'],
-            ['Caps', ' ', 'Sym', 'Close', '  ']
+            ['⇪', ' ', 'Sym', '✖', '  ']
         ]
 
         self.key_list_by_lines_caps = [
@@ -103,7 +113,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
             ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', '.'],
             ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '⌫'],
-            ['Caps', ' ', 'Sym', 'Close', '  ']
+            ['⇪', ' ', 'Sym', '✖', '  ']
         ]
 
         self.key_list_by_lines_sym = [
@@ -111,7 +121,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             ['~', '`', '@', '#', '$', '%', '^', '&&', '*', '('],
             [')', '_', '-', '+', '=', '|', '[', ']', '{', "'"],
             ['}', '"', '<', '>', '?', '/', '\\', '!', '⌫'],
-            ['Caps', ' ', 'Sym', 'Close', '  ']
+            ['⇪', ' ', 'Sym', '✖', '  ']
         ]
 
         self.array_buttons = [[0 for _ in range(10)] for _ in range(5)]
@@ -122,17 +132,17 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             self.caps_state = 1
             self.sym_state = 0
             keys = self.key_list_by_lines_caps
-            self.caps_button.setStyleSheet("background-color:rgb(29, 150, 255);font-size: 20px;font-family: Noto Sans CJK JP;border: 3px solid #8f8f91;border-radius: 8px; min-height:42px; max-height: 42px; width: 120px;")
+            self.caps_button.setStyleSheet(f"background-color:rgb(29, 150, 255);font-size: {self.font_size}px;font-family: Noto Sans CJK JP;border: {self.border_width}px solid #8f8f91;border-radius: 8px; min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;")
         else:
             self.caps_state = 0
             keys = self.key_list_by_lines_lower
-            self.caps_button.setStyleSheet("QPushButton {font-size: 20px;font-family: Noto Sans CJK JP;border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:42px; max-height: 42px; width: 120px;}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+            self.caps_button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px;font-family: Noto Sans CJK JP;border: {self.border_width}px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         for lineIndex, line in enumerate(keys):
             for keyIndex, key in enumerate(line):
-                if key not in (' ', '  ', 'Backspace', 'Caps', 'Close', 'Sym'):
+                if key not in (' ', '  ', '⌫', '⇪', '✖', 'Sym'):
                     button = self.array_buttons[lineIndex][keyIndex]
                     button.setText(key)
-        self.sym_button.setStyleSheet("QPushButton {font-size: 20px;font-family: Noto Sans CJK JP;border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:42px; max-height: 42px; width: 120px;}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+        self.sym_button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px;font-family: Noto Sans CJK JP;border: {self.border_width}px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         self.sym_state = 0
 
     def hide(self, animation=False):
@@ -146,18 +156,18 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
         if not self.sym_state:
             self.sym_state = 1
             keys = self.key_list_by_lines_sym
-            self.sym_button.setStyleSheet("background-color:rgb(29, 150, 255);font-size: 20px;font-family: Noto Sans CJK JP;border: 3px solid #8f8f91;border-radius: 8px; min-height:42px; max-height: 42px; width: 120px;")
+            self.sym_button.setStyleSheet(f"background-color:rgb(29, 150, 255);font-size: {self.font_size}px;font-family: Noto Sans CJK JP;border: {self.border_width}px solid #8f8f91;border-radius: 8px; min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;")
         elif self.caps_state:
             self.sym_state = 0
             keys = self.key_list_by_lines_caps
-            self.sym_button.setStyleSheet("QPushButton {font-size: 20px;font-family: Noto Sans CJK JP;border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:42px; max-height: 42px; width: 120px;}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+            self.sym_button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px;font-family: Noto Sans CJK JP;border: {self.border_width}px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         else:
             self.sym_state = 0
             keys = self.key_list_by_lines_lower
-            self.sym_button.setStyleSheet("QPushButton {font-size: 20px;font-family: Noto Sans CJK JP;border: 3px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:42px; max-height: 42px; width: 120px;}\nQPushButton:pressed {background-color: rgb(29, 150, 255);}")
+            self.sym_button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px;font-family: Noto Sans CJK JP;border: {self.border_width}px solid #8f8f91;border-radius: 8px;background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,stop: 0 #f6f7fa, stop: 1 #dadbde);min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         for lineIndex, line in enumerate(keys):
             for keyIndex, key in enumerate(line):
-                if key not in (' ', '  ', 'Backspace', 'Caps', 'Close', 'Sym'):
+                if key not in (' ', '  ', '⌫', '⇪', '✖', 'Sym'):
                     button = self.array_buttons[lineIndex][keyIndex]
                     button.setText(key)
 
@@ -188,36 +198,36 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
                     if key == ' ':
                         button = KeyButton(key, self.parent)
                         self.array_buttons[lineIndex][keyIndex] = button
-                        self.keys_layout.addWidget(button, lineIndex, keyIndex, 1, 5)
+                        self.keys_layout.addWidget(button, lineIndex, 1, 1, 4)
                         button.key_button_clicked_signal.connect(self.add_input_by_key)
                     elif key == '  ':
                         button = KeyButton(key, self.parent)
                         self.array_buttons[lineIndex][keyIndex] = button
                         self.keys_layout.addWidget(button, lineIndex, 8, 1, 2)
                         button.key_button_clicked_signal.connect(self.add_input_by_key)
-                    elif key == 'Backspace':
+                    elif key == '⌫':
                         self.array_buttons[lineIndex][keyIndex] = self.back_button
                         self.keys_layout.addWidget(self.back_button, lineIndex, keyIndex, 1, 2)
                         self.backSpaceSignal.signal.connect(self.backspace)
                         self.back_button.mousePressEvent = self.backspacePressEvent
                         self.back_button.mouseReleaseEvent = self.backspaceReleaseEvent
                         self.back_button.mouseDoubleClickEvent = self.backsapceDoubleClick
-                    elif key == 'Caps':
+                    elif key == '⇪':
                         self.array_buttons[lineIndex][keyIndex] = self.caps_button
                         self.keys_layout.addWidget(self.caps_button, lineIndex, keyIndex)
                         self.caps_button.key_button_clicked_signal.connect(self.convert_to_caps)
                         if self.caps_state == 1:
-                            self.caps_button.setStyleSheet("background-color:rgb(29, 150, 255);border: 3px solid #8f8f91;border-radius: 8px; min-height:42px; max-height: 42px; width: 120px;")
-                    elif key == 'Close':
+                            self.caps_button.setStyleSheet(f"background-color:rgb(29, 150, 255);border: {self.border_width}px solid #8f8f91;border-radius: 8px; min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;")
+                    elif key == '✖':
                         self.array_buttons[lineIndex][keyIndex] = self.close_button
                         self.keys_layout.addWidget(self.close_button, lineIndex, 7)
                         self.close_button.key_button_clicked_signal.connect(self.close_handler)
                     elif key == 'Sym':
                         self.array_buttons[lineIndex][keyIndex] = self.sym_button
-                        self.keys_layout.addWidget(self.sym_button, lineIndex, 6)
+                        self.keys_layout.addWidget(self.sym_button, lineIndex, 5,1,2)
                         self.sym_button.key_button_clicked_signal.connect(self.open_symbol)
                         if self.sym_state == 1:
-                            self.sym_button.setStyleSheet("background-color:rgb(29, 150, 255);border: 3px solid #8f8f91;border-radius: 8px;min-height:42px; max-height: 42px; width: 120px;")
+                            self.sym_button.setStyleSheet(f"background-color:rgb(29, 150, 255);border: {self.border_width}px solid #8f8f91;border-radius: 8px;min-height:{self.btn_height+2}px; max-height: {self.btn_height+2}px; width: {self.sym_width}px;")
                     else:
                         button = KeyButton(key, self.parent)
                         self.array_buttons[lineIndex][keyIndex] = button
@@ -249,7 +259,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
                 for keyIndex, key in enumerate(line):
                     if lineIndex:
                         button = self.array_buttons[lineIndex][keyIndex]
-                        if not (button.text() == "Backspace" or button.text() == "Enter") and ((constraint == self.fractionNumber and not button.text() == ".") or constraint == self.numberOnly):
+                        if not (button.text() == '⌫' or button.text() == "Enter") and ((constraint == self.fractionNumber and not button.text() == ".") or constraint == self.numberOnly):
                             button.setDisabled(True)
         else:
             self.caps_state = 1
@@ -263,7 +273,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
 
     def backspacePressEvent(self, event):
         QtWidgets.QPushButton.mousePressEvent(self.back_button, event)
-        self.keyPressHandler = KeyPressHandlerThread(self.backSpaceSignal.signal, "Backspace", self)
+        self.keyPressHandler = KeyPressHandlerThread(self.backSpaceSignal.signal, '⌫', self)
         self.keyPressHandler.start()
 
     def backspaceReleaseEvent(self, event):
@@ -417,36 +427,44 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
 
     def resizeEvent(self, event):
         # Make everything relative to keyboard size
-        keyboard_width = self.width()
-        keyboard_height = self.height()
+        self.keyboard_width = self.width()
+        self.keyboard_height = self.height()
         # Calculate button sizes
-        btn_height = int(keyboard_height / 10)
-        btn_width = int(keyboard_width / 25)
-        space_width = int(keyboard_width * 0.4)
-        enter_width = int(keyboard_width * 0.1)
-        font_size = max(2, min(int(btn_height * 0.3),int(btn_width * 0.3)))
+        self.btn_height = int(self.keyboard_height / 10)
+        self.btn_width = int(self.keyboard_width / 25)
+        self.space_width = int(self.keyboard_width * 0.3)
+        self.enter_width = int(self.keyboard_width /25*3)
+        self.sym_width=int(self.keyboard_width /25*2)
+        self.border_width = int(self.btn_width*0.1)
+        self.font_size = max(2, min(int(self.btn_height * 0.8),int(self.btn_width * 0.7)))
         for lineIndex, line in enumerate(self.key_list_by_lines_lower):
             for keyIndex, key in enumerate(line):
                 button = self.array_buttons[lineIndex][keyIndex]
                 if isinstance(button, KeyButton):
-                    if key == ' ':
-                        button.setMinimumWidth(space_width)
-                        button.setMaximumWidth(space_width)
-                        button.setMinimumHeight(btn_height)
-                        button.setMaximumHeight(btn_height)
-                        button.setStyleSheet(f"QPushButton {{font-size: {font_size}px; font-family: Noto Sans CJK JP; min-width: {space_width}px; max-width: {space_width}px; min-height: {btn_height}px; max-height: {btn_height}px; border: 3px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
-                    elif key == '  ':
-                        button.setMinimumWidth(enter_width)
-                        button.setMaximumWidth(enter_width)
-                        button.setMinimumHeight(btn_height)
-                        button.setMaximumHeight(btn_height)
-                        button.setStyleSheet(f"QPushButton {{font-size: {font_size}px; font-family: Noto Sans CJK JP; min-width: {enter_width}px; max-width: {enter_width}px; min-height: {btn_height}px; max-height: {btn_height}px; border: 3px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
+                    if key in (' '):
+                        button.setMinimumWidth(self.space_width)
+                        button.setMaximumWidth(self.space_width)
+                        button.setMinimumHeight(self.btn_height)
+                        button.setMaximumHeight(self.btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.space_width}px; max-width: {self.space_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
+                    elif key in ('  '):
+                        button.setMinimumWidth(self.enter_width)
+                        button.setMaximumWidth(self.enter_width)
+                        button.setMinimumHeight(self.btn_height)
+                        button.setMaximumHeight(self.btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.enter_width}px; max-width: {self.enter_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
+                    elif key in ('Sym',):
+                        button.setMinimumWidth(self.sym_width)
+                        button.setMaximumWidth(self.sym_width)
+                        button.setMinimumHeight(self.btn_height)
+                        button.setMaximumHeight(self.btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.sym_width}px; max-width: {self.sym_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
                     else:
-                        button.setMinimumWidth(btn_width)
-                        button.setMaximumWidth(btn_width)
-                        button.setMinimumHeight(btn_height)
-                        button.setMaximumHeight(btn_height)
-                        button.setStyleSheet(f"QPushButton {{font-size: {font_size}px; font-family: Noto Sans CJK JP; min-width: {btn_width}px; max-width: {btn_width}px; min-height: {btn_height}px; max-height: {btn_height}px; border: 3px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
+                        button.setMinimumWidth(self.btn_width)
+                        button.setMaximumWidth(self.btn_width)
+                        button.setMinimumHeight(self.btn_height)
+                        button.setMaximumHeight(self.btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.btn_width}px; max-width: {self.btn_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         event.accept()
 
     def mousePressEvent(self, event):
@@ -502,7 +520,7 @@ class KeyPressHandlerThread(QtCore.QThread):
             return self.isKeyRelease
 
     def run(self):
-        if self.key == "Backspace":
+        if self.key == '⌫':
             self.setisKeyRelease(False)
             self.signal.emit()
             time.sleep(1)
