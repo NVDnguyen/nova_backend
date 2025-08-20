@@ -94,7 +94,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
             ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
             ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.'],
-            ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', 'Backspace'],
+            ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '⌫'],
             ['Caps', ' ', 'Sym', 'Close', '  ']
         ]
 
@@ -102,7 +102,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
             ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
             ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', '.'],
-            ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', 'Backspace'],
+            ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '⌫'],
             ['Caps', ' ', 'Sym', 'Close', '  ']
         ]
 
@@ -110,7 +110,7 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
             ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
             ['~', '`', '@', '#', '$', '%', '^', '&&', '*', '('],
             [')', '_', '-', '+', '=', '|', '[', ']', '{', "'"],
-            ['}', '"', '<', '>', '?', '/', '\\', '!', 'Backspace'],
+            ['}', '"', '<', '>', '?', '/', '\\', '!', '⌫'],
             ['Caps', ' ', 'Sym', 'Close', '  ']
         ]
 
@@ -416,7 +416,37 @@ class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
         painter.drawPath(path)
 
     def resizeEvent(self, event):
-        self.resize(1070, 315)
+        # Make everything relative to keyboard size
+        keyboard_width = self.width()
+        keyboard_height = self.height()
+        # Calculate button sizes
+        btn_height = int(keyboard_height / 10)
+        btn_width = int(keyboard_width / 25)
+        space_width = int(keyboard_width * 0.4)
+        enter_width = int(keyboard_width * 0.1)
+        font_size = max(2, min(int(btn_height * 0.3),int(btn_width * 0.3)))
+        for lineIndex, line in enumerate(self.key_list_by_lines_lower):
+            for keyIndex, key in enumerate(line):
+                button = self.array_buttons[lineIndex][keyIndex]
+                if isinstance(button, KeyButton):
+                    if key == ' ':
+                        button.setMinimumWidth(space_width)
+                        button.setMaximumWidth(space_width)
+                        button.setMinimumHeight(btn_height)
+                        button.setMaximumHeight(btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {font_size}px; font-family: Noto Sans CJK JP; min-width: {space_width}px; max-width: {space_width}px; min-height: {btn_height}px; max-height: {btn_height}px; border: 3px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
+                    elif key == '  ':
+                        button.setMinimumWidth(enter_width)
+                        button.setMaximumWidth(enter_width)
+                        button.setMinimumHeight(btn_height)
+                        button.setMaximumHeight(btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {font_size}px; font-family: Noto Sans CJK JP; min-width: {enter_width}px; max-width: {enter_width}px; min-height: {btn_height}px; max-height: {btn_height}px; border: 3px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
+                    else:
+                        button.setMinimumWidth(btn_width)
+                        button.setMaximumWidth(btn_width)
+                        button.setMinimumHeight(btn_height)
+                        button.setMaximumHeight(btn_height)
+                        button.setStyleSheet(f"QPushButton {{font-size: {font_size}px; font-family: Noto Sans CJK JP; min-width: {btn_width}px; max-width: {btn_width}px; min-height: {btn_height}px; max-height: {btn_height}px; border: 3px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         event.accept()
 
     def mousePressEvent(self, event):
