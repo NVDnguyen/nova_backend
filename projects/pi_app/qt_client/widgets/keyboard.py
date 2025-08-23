@@ -1,7 +1,7 @@
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QVBoxLayout, QPushButton
 )
-from PyQt5.QtCore import Qt, QPoint, QEvent
+from PyQt5.QtCore import Qt, QEvent
 
 class AutoClosePopup(QWidget):
     def __init__(self, parent=None):
@@ -106,7 +106,7 @@ class KeyButton(QtWidgets.QPushButton):
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtCore import Qt
 
-class AlphaNeumericVirtualKeyboard(QWidget):
+class _AlphaNeumericVirtualKeyboard(QWidget):
     focusChanged = pyqtSignal(bool) 
     def focusInEvent(self, event):
         super().focusInEvent(event)
@@ -116,7 +116,7 @@ class AlphaNeumericVirtualKeyboard(QWidget):
         super().focusOutEvent(event)
         self.focusChanged.emit(False)
     def __init__(self, source, x_pos=0, y_pos=0, parent=None):
-        super(AlphaNeumericVirtualKeyboard, self).__init__(parent)
+        super(_AlphaNeumericVirtualKeyboard, self).__init__(parent)
         self.setSizePolicy(QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed))
         self._press_pos = None
         self._drag_pos = None
@@ -569,6 +569,25 @@ class AlphaNeumericVirtualKeyboard(QWidget):
         self._outside_pos=False
         self._press_pos = None
         self._drag_pos = None
+keyboard:"_AlphaNeumericVirtualKeyboard"=None
+def get_keyboard(source, x_pos=None, y_pos=None, parent=None):
+    global keyboard
+    if x_pos is None or y_pos is None:
+            screen = QtWidgets.QApplication.primaryScreen()
+            screen_geom = screen.availableGeometry()
+            x_pos=0
+            y_pos=0
+    if keyboard:
+        w = keyboard
+        if parent is not None and w.parent() != parent:
+            keyboard.setParent(parent)
+        if source is not None and w.source!=source:
+            w.source=source
+        return w
+    # create new
+    w = _AlphaNeumericVirtualKeyboard(source, x_pos, y_pos, parent)
+    keyboard = w
+    return w
 class BackSpaceSignal(QtCore.QObject):
     signal = QtCore.pyqtSignal()
 
@@ -586,6 +605,7 @@ class AnimationThread(QtCore.QThread):
         for i in range(25):
             self.signal.emit(i + 1)
             time.sleep(0.01)
+
 
 
 class KeyPressHandlerThread(QtCore.QThread):

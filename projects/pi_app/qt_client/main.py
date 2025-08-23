@@ -11,7 +11,7 @@ def _has_qt_virtual_keyboard() -> bool:
         return True
     return False
 
-from widgets.keyboard import AlphaNeumericVirtualKeyboard
+from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
 OldQLineEdit=QLineEdit
 class VirtualKeyboardLineEdit(OldQLineEdit):
     def __init__(self, *args, **kwargs):
@@ -19,7 +19,7 @@ class VirtualKeyboardLineEdit(OldQLineEdit):
         self._keyboard_process = None
         self.setAttribute(Qt.WA_InputMethodEnabled, True)
         self._use_qt_vk = _has_qt_virtual_keyboard()
-        self._custom_keyboard = AlphaNeumericVirtualKeyboard(source=self)
+        self._custom_keyboard = get_keyboard(source=self)
         self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
         self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self._keyboard_showing = False  # Track if keyboard is being shown
