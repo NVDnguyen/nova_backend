@@ -60,8 +60,8 @@
 #         if self._custom_keyboard:
 #             self._custom_keyboard.hide()
 #             self._keyboard_showing = False
-from PyQt5 import QtWidgets
-QtWidgets.QLineEdit = VirtualKeyboardLineEdit
+# from PyQt5 import QtWidgets
+# QtWidgets.QLineEdit = VirtualKeyboardLineEdit
 # main.py
 # The main application logic (activity).
 
