@@ -556,7 +556,7 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
 
     def mouseReleaseEvent(self, event):
         print("mouseReleaseEvent",event.button())
-        if event.button() == QtCore.Qt.LeftButton:
+        if event.button() in (QtCore.Qt.LeftButton,QtCore.Qt.MouseButton):
             # clear both press and drag state
             self._press_pos = None
             self._drag_pos = None
