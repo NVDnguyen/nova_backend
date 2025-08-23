@@ -111,7 +111,7 @@ class CameraScanScreen(QWidget):
 
         # remove padding from stylesheet (important for touch), keep visuals
         self.back_button.setStyleSheet(
-            "font-size: 20px;"
+            "font-size: 10px;"
             "border-radius: 10px;"
             "border: 1.5px solid #bbb;"
             "background: rgba(245,246,250,0.96);"

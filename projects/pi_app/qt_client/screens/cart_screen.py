@@ -52,7 +52,8 @@ class CartScreen(QWidget):
         self.continue_shopping_button = QPushButton("← Back to Home")
         self.continue_shopping_button.setObjectName("link_button")
         self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
-        self.continue_shopping_button.setMinimumHeight(40)
+        self.continue_shopping_button.setMinimumHeight(60)
+        self.continue_shopping_button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.continue_shopping_button.setStyleSheet("font-size: 14px;")
         top_row.addWidget(self.continue_shopping_button, alignment=Qt.AlignLeft)
 
