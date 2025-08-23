@@ -571,10 +571,23 @@ class ShoppingCartApp(QMainWindow):
         self.products_in_cart = [p for p in self.products_in_cart if p['id'] != product_id]
         self.cart_screen_page.set_cart_products(self.products_in_cart)
         self.update_totals()
+from PyQt5.QtCore import QElapsedTimer
+from PyQt5.QtWidgets import QApplication, QPushButton
 
+class MyApplication(QApplication):
+
+    t = QElapsedTimer()
+
+    def notify(self, receiver, event):
+        self.t.start()
+        ret = QApplication.notify(self, receiver, event)
+        if(self.t.elapsed() > 10):
+            print(f"processing event type {event.type()} for object {receiver.objectName()} " 
+                  f"took {self.t.elapsed()}ms")
+        return ret
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    app = QApplication(sys.argv)
+    app = MyApplication(sys.argv)
     app.setStyleSheet(STYLESHEET) # Apply the global stylesheet
     
     window = ShoppingCartApp()
