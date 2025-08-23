@@ -106,7 +106,7 @@ class KeyButton(QtWidgets.QPushButton):
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtCore import Qt
 
-class AlphaNeumericVirtualKeyboard(Qt.QWidget):
+class AlphaNeumericVirtualKeyboard(QWidget):
     focusChanged = pyqtSignal(bool) 
 
     def focusInEvent(self, event):
