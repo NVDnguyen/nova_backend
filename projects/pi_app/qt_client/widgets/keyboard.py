@@ -568,13 +568,9 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
                 self._outside_pos=True
                 self.hide()
                 event.accept()
-            else:
-                # clear both press and drag state
-                self._press_pos = None
-                self._drag_pos = None
-                event.accept()
         self._outside_pos=False
-
+        self._press_pos = None
+        self._drag_pos = None
 class BackSpaceSignal(QtCore.QObject):
     signal = QtCore.pyqtSignal()
 
