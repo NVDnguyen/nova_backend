@@ -557,11 +557,14 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
     def mouseReleaseEvent(self, event):
         print("mouseReleaseEvent",event.button())
         if event.button() in (QtCore.Qt.LeftButton,QtCore.Qt.MouseButtons,1):
+            super().mouseReleaseEvent(event)
             # clear both press and drag state
             self._press_pos = None
             self._drag_pos = None
             event.accept()
-        super().mouseReleaseEvent(event)
+            self.hide()
+        else:
+            super().mouseReleaseEvent(event)
 
 
 class BackSpaceSignal(QtCore.QObject):
