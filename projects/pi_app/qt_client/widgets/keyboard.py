@@ -121,6 +121,7 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
         self.setSizePolicy(QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed))
         self._press_pos = None
         self._drag_pos = None
+        self._outside_pos=None
         self.setAttribute(QtCore.Qt.WA_AcceptTouchEvents, True)
         self.capsLock = 1
         self.numberOnly = 2
@@ -539,6 +540,9 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
     def mouseMoveEvent(self, event):
         print("mouseMoveEvent",event.buttons())
         # Only consider moves when left button is down and we had a press
+        is_inside=self.rect().contains(event.pos())
+        if not is_inside:
+            self._outside_pos=True
         if event.buttons() == QtCore.Qt.LeftButton and self._press_pos is not None:
             gp = event.globalPos()
             # If drag hasn't started yet, check threshold
@@ -556,16 +560,20 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
 
     def mouseReleaseEvent(self, event):
         print("mouseReleaseEvent",event.button())
-        if event.button() in (QtCore.Qt.LeftButton,):
-            super().mouseReleaseEvent(event)
-            # clear both press and drag state
-            self._press_pos = None
-            self._drag_pos = None
-            event.accept()
-            self.hide()
-        else:
-            super().mouseReleaseEvent(event)
-
+        is_inside=self.rect().contains(event.pos())
+        super().mouseReleaseEvent(event)
+        
+        if event.button() in (QtCore.Qt.LeftButton,1):
+            if not is_inside and self._outside_pos and not self._drag_pos:
+                self._outside_pos=True
+                self.hide()
+                event.accept()
+            else:
+                # clear both press and drag state
+                self._press_pos = None
+                self._drag_pos = None
+                event.accept()
+        self._outside_pos=False
 
 class BackSpaceSignal(QtCore.QObject):
     signal = QtCore.pyqtSignal()
