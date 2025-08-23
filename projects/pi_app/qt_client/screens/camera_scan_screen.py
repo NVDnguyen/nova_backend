@@ -104,8 +104,8 @@ class CameraScanScreen(QWidget):
 
         # Back button (bigger click target)
         self.back_button = QPushButton("←")
-        self.back_button.setMinimumSize(128, 128)   # bigger hit area
-        self.back_button.setMaximumSize(256, 256)
+        self.back_button.setMinimumSize(64, 64)   # bigger hit area
+        self.back_button.setMaximumSize(128, 128)
         self.back_button.setStyleSheet(
             "font-size: 20px; border-radius: 10px; border: 1.5px solid #bbb;"
             "background: rgba(245,246,250,0.96); padding: 6px;"
@@ -113,7 +113,7 @@ class CameraScanScreen(QWidget):
         self.back_button.setObjectName("link_button")
         self.back_button.clicked.connect(lambda: self._on_back_clicked())
 
-        top_row.addWidget(self.back_button, 0,  Qt.AlignCenter)
+        top_row.addWidget(self.back_button, 0, Qt.AlignLeft | Qt.AlignTop)
         top_row.addStretch()
         ol_layout.addLayout(top_row)
 
@@ -241,6 +241,19 @@ class CameraScanScreen(QWidget):
         self.back_button.setFixedSize(btn_size, btn_size)
         self.back_button.move(margin, margin)
 
+        # Create a larger, invisible hit area around the visual button so taps on the
+        # surrounding background still trigger the button. Adjust `pad` to taste.
+        pad = max(24, int(btn_size * 0.6))
+        btn_geo = self.back_button.geometry()
+        hit_geo = QRect(btn_geo.x() - pad, btn_geo.y() - pad,
+                        btn_geo.width() + pad * 2, btn_geo.height() + pad * 2)
+        # ensure the invisible hit widget exists (created in init_ui)
+        if hasattr(self, '_back_hit'):
+            self._back_hit.setGeometry(hit_geo)
+            # keep hit area below the visual button but above other overlay contents
+            self._back_hit.raise_()
+            self.back_button.raise_()
+
         # Info label: centered horizontally, near bottom
         info_size = self.info_label.size()
         x = max(0, (self.width() - info_size.width()) // 2)
@@ -249,6 +262,10 @@ class CameraScanScreen(QWidget):
         self.info_label.move(x, y)
 
     def show_info_text(self, text):
+        """Show custom text in the info label, overwriting its current value."""
+        self.info_label.setText(text)
+        self.info_label.adjustSize()
+        self._update_overlay_positions()(self, text):
         """Show custom text in the info label, overwriting its current value."""
         self.info_label.setText(text)
         self.info_label.adjustSize()
