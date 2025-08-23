@@ -1,4 +1,4 @@
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton, QHBoxLayout
+from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton, QHBoxLayout,QSizePolicy
 from PyQt5.QtCore import pyqtSignal, Qt, QTimer,QRect
 from PyQt5.QtGui import QImage, QPixmap
 import cv2
