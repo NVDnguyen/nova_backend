@@ -11,6 +11,8 @@ class CartScreen(QWidget):
     """
     quantity_changed = pyqtSignal(int, int)  # product_id, change
     product_removed = pyqtSignal(int)        # product_id
+    barcode_added = pyqtSignal(str)
+
     def __init__(self, parent=None, currency="VND"):
         super().__init__(parent)
         self.currency = currency
@@ -191,7 +193,7 @@ class CartScreen(QWidget):
         self.barcode_input.setPlaceholderText("Scan or enter barcode")
         barcode_layout.addWidget(self.barcode_input)
         scan_btn = QPushButton("Add by Barcode")
-        scan_btn.clicked.connect(lambda: self.scan_barcode_and_add_item(self.barcode_input.text()))
+        scan_btn.clicked.connect(lambda: self.barcode_added.emit(self.barcode_input.text()))
         barcode_layout.addWidget(scan_btn)
         camera_btn = QPushButton()
         camera_btn.setText("Scan with Camera")
@@ -202,10 +204,6 @@ class CartScreen(QWidget):
         # Insert at the top of the cart panel
         cart_panel_layout = self.cart_panel.layout()
         cart_panel_layout.insertLayout(1, barcode_layout)
-
-    def _on_camera_scan_back(self):
-        if hasattr(self, '_previous_screen') and self._previous_screen:
-            self.window().setCentralWidget(self._previous_screen)
 
     def showEvent(self, event):
         super().showEvent(event)

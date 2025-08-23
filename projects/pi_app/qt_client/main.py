@@ -146,6 +146,7 @@ class ShoppingCartApp(QMainWindow):
         self.cart_screen_page.set_checkout_callback(self.handle_checkout_initiation)
         self.cart_screen_page.quantity_changed.connect(self.handle_quantity_changed)
         self.cart_screen_page.product_removed.connect(self.handle_product_removed)
+        self.cart_screen_page.barcode_added.connect(self.handle_barcode_scanned)
         self.cart_screen_page.set_camera_scan_callback(self.open_camera_scan_screen)
 
         # --- ApiClient Signal Handlers ---
@@ -418,16 +419,10 @@ class ShoppingCartApp(QMainWindow):
     def open_camera_scan_screen(self):
         self._previous_screen = self.stacked_widget.currentWidget()
         self.camera_screen = CameraScanScreen(self)
-        self.camera_screen.barcode_scanned.connect(self._on_camera_barcode_scanned)
+        self.camera_screen.barcode_scanned.connect(self.handle_barcode_scanned)
         self.camera_screen.back_requested.connect(self._on_camera_scan_back)
         self.stacked_widget.addWidget(self.camera_screen)
         self.stacked_widget.setCurrentWidget(self.camera_screen)
-
-    def _on_camera_barcode_scanned(self, barcode):
-        # Pass barcode to cart screen or wherever needed
-        self.cart_screen_page.barcode_input.setText(barcode)
-        self.cart_screen_page.scan_barcode_and_add_item(barcode)
-        self._on_camera_scan_back()
 
     def _on_camera_scan_back(self):
         if hasattr(self, '_previous_screen') and self._previous_screen:

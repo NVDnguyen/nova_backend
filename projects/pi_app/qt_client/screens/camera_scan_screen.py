@@ -32,7 +32,7 @@ class CameraScanScreen(QWidget):
             "font-size: 20px; border-radius: 10px; border: 1.5px solid #bbb; background: rgba(245,246,250,0.96); padding: 0px; min-width:40px; min-height:40px; max-width:64px; max-height:64px;"
         )
         self.back_button.setObjectName("link_button")
-        self.back_button.clicked.connect(self._on_back_clicked)
+        self.back_button.clicked.connect(lambda: self._on_back_clicked())
         self.back_button.setParent(self)
         self.back_button.raise_()
         # Floating overlay for info label
@@ -79,8 +79,8 @@ class CameraScanScreen(QWidget):
         self.camera_frame.setPixmap(scaled_pixmap)
 
     def _on_back_clicked(self):
-        self.stop_camera()
         self.back_requested.emit()
+        print("camera back")
 
     def stop_camera(self):
         if self.timer:
@@ -91,10 +91,12 @@ class CameraScanScreen(QWidget):
             self.cap = None
         self.camera_frame.clear()
         self.last_barcode = None  # Reset last barcode
-
-    def closeEvent(self, event):
+    def hideEvent(self, a0):
+        super().hideEvent(a0)
         self.stop_camera()
+    def closeEvent(self, event):
         super().closeEvent(event)
+        self.stop_camera()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
