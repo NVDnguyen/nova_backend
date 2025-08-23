@@ -108,7 +108,6 @@ from PyQt5.QtCore import Qt
 
 class AlphaNeumericVirtualKeyboard(QWidget):
     focusChanged = pyqtSignal(bool) 
-
     def focusInEvent(self, event):
         super().focusInEvent(event)
         self.focusChanged.emit(True)
@@ -529,7 +528,10 @@ class AlphaNeumericVirtualKeyboard(QWidget):
         event.accept()
 
     def mousePressEvent(self, event):
-        if event.button() == QtCore.Qt.LeftButton:
+        is_inside=self.rect().contains(event.pos())
+        if not is_inside:
+            self._outside_pos=True
+        if event.button() & QtCore.Qt.LeftButton:
             # record the press position but don't immediately start dragging
             self._press_pos = event.globalPos()
             self._drag_pos = None
@@ -540,9 +542,6 @@ class AlphaNeumericVirtualKeyboard(QWidget):
     def mouseMoveEvent(self, event):
         print("mouseMoveEvent",event.buttons())
         # Only consider moves when left button is down and we had a press
-        is_inside=self.rect().contains(event.pos())
-        if not is_inside:
-            self._outside_pos=True
         if event.buttons() == QtCore.Qt.LeftButton and self._press_pos is not None:
             gp = event.globalPos()
             # If drag hasn't started yet, check threshold
