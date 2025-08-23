@@ -113,7 +113,7 @@ class CameraScanScreen(QWidget):
         self.back_button.setObjectName("link_button")
         self.back_button.clicked.connect(lambda: self._on_back_clicked())
 
-        top_row.addWidget(self.back_button, 0, Qt.AlignLeft | Qt.AlignTop)
+        top_row.addWidget(self.back_button, 0,  Qt.AlignCenter)
         top_row.addStretch()
         ol_layout.addLayout(top_row)
 
