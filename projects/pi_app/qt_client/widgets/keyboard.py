@@ -4,25 +4,63 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import Qt, QPoint, QEvent
 
 class AutoClosePopup(QWidget):
-    # Most platforms will auto-close a Qt.Popup when it loses activation.
-    # Add explicit fallback handlers to make this reliable:
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        # Make it a top-level popup (auto-closes on many platforms)
+        self.setWindowFlags(self.windowFlags() | Qt.Popup | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        # Optional: prettier rounded look handled elsewhere
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        # Install a global filter so we can catch clicks anywhere
+        app = QApplication.instance()
+        if app:
+            app.installEventFilter(self)
+        self._app = app
+
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
+        # Close when we lose keyboard focus
         self.close()
 
-    # Some systems send WindowDeactivate rather than focusOut — handle that too:
     def event(self, ev):
+        # Some platforms send WindowDeactivate rather than focusOut — handle that too
         if ev.type() == QEvent.WindowDeactivate:
             self.close()
             return True
         return super().event(ev)
 
-    # Esc key closes
     def keyPressEvent(self, ev):
+        # Esc closes
         if ev.key() == Qt.Key_Escape:
             self.close()
         else:
             super().keyPressEvent(ev)
+
+    def eventFilter(self, obj, ev):
+        # Global mouse press: if click is outside this popup, close it
+        if ev.type() == QEvent.MouseButtonPress:
+            # Only act if the popup is visible
+            if self.isVisible():
+                # Use globalPos for correctness across screens
+                gp = ev.globalPos()
+                # If the click is not inside our widget (or any of its children), close
+                if not self.geometry().contains(gp):
+                    # But ensure the click wasn't on a child widget that uses a different parent
+                    # The safest check: find widget at global pos and see if it's our widget or child
+                    w = QApplication.widgetAt(gp)
+                    if w is None or not (w is self or self.isAncestorOf(w)):
+                        # Close and eat event so other handlers don't act on it (optional)
+                        self.close()
+                        # Do NOT return True here; let the event propagate if needed
+        return super().eventFilter(obj, ev)
+
+    def closeEvent(self, ev):
+        # Clean up installed filter
+        if self._app:
+            try:
+                self._app.removeEventFilter(self)
+            except Exception:
+                pass
+        super().closeEvent(ev)
 
 from PyQt5 import QtWidgets, QtGui, QtCore
 import threading
@@ -252,6 +290,9 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
 
             self.move(self.x_pos, self.y_pos)
             self.show()
+            self.raise_()
+            self.activateWindow()
+            self.setFocus(QtCore.Qt.PopupFocusReason)
             self.animationSignal.signal.connect(self.showAnimate)
             animate = AnimationThread(self.animationSignal.signal, self)
             animate.start()
