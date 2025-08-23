@@ -526,18 +526,38 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
 
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.LeftButton:
-            self._drag_pos = event.globalPos() - self.frameGeometry().topLeft()
+            # record the press position but don't immediately start dragging
+            self._press_pos = event.globalPos()
+            self._drag_pos = None
             event.accept()
+        else:
+            super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if event.buttons() == QtCore.Qt.LeftButton and hasattr(self, '_drag_pos'):
-            self.move(event.globalPos() - self._drag_pos)
-            event.accept()
+        # Only consider moves when left button is down and we had a press
+        if event.buttons() == QtCore.Qt.LeftButton and self._press_pos is not None:
+            gp = event.globalPos()
+            # If drag hasn't started yet, check threshold
+            if self._drag_pos is None:
+                # Manhattan length is cheap; you can use euclidean if you prefer
+                if (gp - self._press_pos).manhattanLength() >= DRAG_THRESHOLD:
+                    # start actual dragging — compute offset from top-left
+                    self._drag_pos = self._press_pos - self.frameGeometry().topLeft()
+            # If dragging is active, move the widget
+            if self._drag_pos is not None:
+                self.move(gp - self._drag_pos)
+                event.accept()
+        else:
+            super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == QtCore.Qt.LeftButton and hasattr(self, '_drag_pos'):
-            del self._drag_pos
+        if event.button() == QtCore.Qt.LeftButton:
+            # clear both press and drag state
+            self._press_pos = None
+            self._drag_pos = None
             event.accept()
+        else:
+            super().mouseReleaseEvent(event)
 
 
 class BackSpaceSignal(QtCore.QObject):
