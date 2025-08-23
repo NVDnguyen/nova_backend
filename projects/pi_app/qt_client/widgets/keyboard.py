@@ -1,12 +1,54 @@
-"""ui module (Qt5, debugged)
-- Keep PyQt5
-- Fix Caps key filter ('⇪' -> '⇪')
-- Safer text insertion for QLineEdit/QTextEdit using insert()/insertPlainText()
-- Use Qt.Key_Return for Enter; Qt.Key_Space for Space
-- Make backspace send both press & release
-- Guard threads on close; stop repeat when hiding
-- Minor cleanup on styling/conditions
-"""
+from PyQt5.QtWidgets import (
+    QApplication, QWidget, QLabel, QVBoxLayout, QPushButton
+)
+from PyQt5.QtCore import Qt, QPoint, QEvent
+
+class AutoClosePopup(QWidget):
+    def __init__(self, parent=None):
+        # Use Popup (transient) + Frameless (no decoration)
+        super().__init__(parent, flags=Qt.Popup | Qt.FramelessWindowHint)
+
+        # Optional: look nicer (rounded white card)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)  # keep above other windows
+
+        # content widget (painted background via stylesheet)
+        container = QWidget(self)
+        container.setObjectName("container")
+        container.setStyleSheet("""
+            #container {
+                background: white;
+                border-radius: 8px;
+                padding: 10px;
+            }
+        """)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.addWidget(QLabel("This is a frameless popup"))
+        layout.addWidget(QLabel("Click outside to close. Press Esc to close."))
+
+        container.adjustSize()
+        self.resize(container.size())
+
+    # Most platforms will auto-close a Qt.Popup when it loses activation.
+    # Add explicit fallback handlers to make this reliable:
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.close()
+
+    # Some systems send WindowDeactivate rather than focusOut — handle that too:
+    def event(self, ev):
+        if ev.type() == QEvent.WindowDeactivate:
+            self.close()
+            return True
+        return super().event(ev)
+
+    # Esc key closes
+    def keyPressEvent(self, ev):
+        if ev.key() == Qt.Key_Escape:
+            self.close()
+        else:
+            super().keyPressEvent(ev)
 
 from PyQt5 import QtWidgets, QtGui, QtCore
 import threading
@@ -52,7 +94,7 @@ class KeyButton(QtWidgets.QPushButton):
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtCore import Qt
 
-class AlphaNeumericVirtualKeyboard(QtWidgets.QWidget):
+class AlphaNeumericVirtualKeyboard(AutoClosePopup):
     focusChanged = pyqtSignal(bool) 
 
     def focusInEvent(self, event):
