@@ -45,8 +45,8 @@ class CameraScanScreen(QWidget):
 
         # Back button (bigger click target)
         self.back_button = QPushButton("←")
-        self.back_button.setMinimumSize(48, 48)   # bigger hit area
-        self.back_button.setMaximumSize(64, 64)
+        self.back_button.setMinimumSize(64, 64)   # bigger hit area
+        self.back_button.setMaximumSize(128, 128)
         self.back_button.setStyleSheet(
             "font-size: 20px; border-radius: 10px; border: 1.5px solid #bbb;"
             "background: rgba(245,246,250,0.96); padding: 6px;"
