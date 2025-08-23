@@ -1,9 +1,8 @@
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton, QHBoxLayout
-from PyQt5.QtCore import pyqtSignal, Qt, QTimer
+from PyQt5.QtCore import pyqtSignal, Qt, QTimer,QRect
 from PyQt5.QtGui import QImage, QPixmap
 import cv2
 from pyzbar import pyzbar
-
 class CameraScanScreen(QWidget):
     barcode_scanned = pyqtSignal(str)
     back_requested = pyqtSignal()
@@ -15,33 +14,70 @@ class CameraScanScreen(QWidget):
         self.init_ui()
 
     def init_ui(self):
+        # main layout that holds the camera widget only
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+
         # Camera view fills the background
         self.camera_frame = QLabel()
         self.camera_frame.setAlignment(Qt.AlignCenter)
         self.camera_frame.setStyleSheet("background: #000;")
-        self.camera_frame.setSizePolicy(self.sizePolicy().Expanding, self.sizePolicy().Expanding)
+        # use QSizePolicy properly
+        self.camera_frame.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         layout.addWidget(self.camera_frame)
-        # Floating overlay for back button
+
+        # --- overlay widget (transparent) that sits ABOVE camera_frame ---
+        self._overlay = QWidget(self)                 # child of the main widget
+        self._overlay.setAttribute(Qt.WA_StyledBackground, True)
+        self._overlay.setStyleSheet("background: transparent;")
+        # overlay will receive mouse events (so buttons are clickable)
+        self._overlay.setAttribute(Qt.WA_TransparentForMouseEvents, False)
+
+        # layout for overlay: top row for the back button, bottom area for the info label
+        ol_layout = QVBoxLayout(self._overlay)
+        ol_layout.setContentsMargins(12, 12, 12, 12)
+        ol_layout.setSpacing(0)
+
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(0)
+
+        # Back button (bigger click target)
         self.back_button = QPushButton("←")
-        self.back_button.setMinimumSize(40, 40)
+        self.back_button.setMinimumSize(48, 48)   # bigger hit area
         self.back_button.setMaximumSize(64, 64)
         self.back_button.setStyleSheet(
-            "font-size: 20px; border-radius: 10px; border: 1.5px solid #bbb; background: rgba(245,246,250,0.96); padding: 0px; min-width:40px; min-height:40px; max-width:64px; max-height:64px;"
+            "font-size: 20px; border-radius: 10px; border: 1.5px solid #bbb;"
+            "background: rgba(245,246,250,0.96); padding: 6px;"
         )
         self.back_button.setObjectName("link_button")
         self.back_button.clicked.connect(lambda: self._on_back_clicked())
-        self.back_button.setParent(self)
-        self.back_button.raise_()
-        # Floating overlay for info label
+
+        top_row.addWidget(self.back_button, 0, Qt.AlignLeft | Qt.AlignTop)
+        top_row.addStretch()
+        ol_layout.addLayout(top_row)
+
+        ol_layout.addStretch()
+
+        # Info label centered near bottom
         self.info_label = QLabel("Align the barcode with your camera.")
         self.info_label.setAlignment(Qt.AlignCenter)
-        self.info_label.setStyleSheet("color: white; background: rgba(0,0,0,0.45); border-radius: 12px; border: none; padding: 10px 18px; font-size: 18px;")
+        self.info_label.setStyleSheet(
+            "color: white; background: rgba(0,0,0,0.45); border-radius: 12px;"
+            "border: none; padding: 10px 18px; font-size: 18px;"
+        )
         self.info_label.setMinimumHeight(36)
-        self.info_label.setParent(self)
-        self.info_label.raise_()
+        # put label centered horizontally
+        bottom_row = QHBoxLayout()
+        bottom_row.addStretch()
+        bottom_row.addWidget(self.info_label, 0, Qt.AlignHCenter | Qt.AlignBottom)
+        bottom_row.addStretch()
+        ol_layout.addLayout(bottom_row)
+
+        # Ensure overlay is above camera and visible
+        self._overlay.raise_()
+        self._overlay.show()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -100,6 +136,8 @@ class CameraScanScreen(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if hasattr(self, "_overlay"):
+            self._overlay.setGeometry(QRect(0, 0, self.width(), self.height()))
         self._update_overlay_positions()
         # Dynamically scale font size based on window height
         font_size = max(15, min(22, int(self.height() * 0.045)))
