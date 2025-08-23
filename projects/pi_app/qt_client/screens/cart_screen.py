@@ -185,23 +185,52 @@ class CartScreen(QWidget):
         self.camera_btn.clicked.connect(callback)
 
     def _add_barcode_input(self):
-        """Add a barcode input field and button for demo/testing."""
-        barcode_layout = QHBoxLayout()
+        """Add a barcode input field and button for demo/testing.
+        Use a container QWidget so it doesn't overlap existing header widgets.
+        """
+        # Container widget so Qt handles sizing / stacking correctly
+        barcode_widget = QWidget()
+        barcode_layout = QHBoxLayout(barcode_widget)
+        barcode_layout.setContentsMargins(0, 0, 0, 0)
+        barcode_layout.setSpacing(8)
+
+        # Barcode input
         self.barcode_input = QLineEdit()
         self.barcode_input.setPlaceholderText("Scan or enter barcode")
+        self.barcode_input.setMinimumHeight(36)
+        self.barcode_input.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         barcode_layout.addWidget(self.barcode_input)
+
+        # Add by barcode button
         scan_btn = QPushButton("Add by Barcode")
+        scan_btn.setMinimumHeight(36)
         scan_btn.clicked.connect(lambda: self.scan_barcode_and_add_item(self.barcode_input.text()))
         barcode_layout.addWidget(scan_btn)
-        camera_btn = QPushButton()
-        camera_btn.setText("Scan with Camera")
+
+        # Camera scan button
+        camera_btn = QPushButton("Scan with Camera")
         camera_btn.setObjectName("camera_scan_button")
+        camera_btn.setMinimumHeight(36)
         camera_btn.setStyleSheet("font-size: 16px; padding: 6px 18px; border-radius: 8px; background: #eaf6ff; border: 1.5px solid #7bb1e0;")
         barcode_layout.addWidget(camera_btn)
         self.camera_btn = camera_btn
-        # Insert at the top of the cart panel
+
+        # Restrict the barcode row height so it won't expand and overlap header
+        barcode_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        barcode_widget.setMaximumHeight(60)
+
+        # Insert the widget (not the layout) into the cart panel below the header row
         cart_panel_layout = self.cart_panel.layout()
-        cart_panel_layout.insertLayout(1, barcode_layout)
+        # index 1 should place this below the top header layout (index 0). If your header moved,
+        # you can also use addWidget to append it instead.
+        cart_panel_layout.insertWidget(1, barcode_widget)
+
+        # Safety: if the back button still isn't clickable, bring it to front explicitly
+        # (usually not required after the fix, but harmless):
+        try:
+            self.continue_shopping_button.raise_()
+        except Exception:
+            pass
 
     def _on_camera_scan_back(self):
         if hasattr(self, '_previous_screen') and self._previous_screen:
