@@ -540,7 +540,7 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
             # If drag hasn't started yet, check threshold
             if self._drag_pos is None:
                 # Manhattan length is cheap; you can use euclidean if you prefer
-                if (gp - self._press_pos).manhattanLength() >= DRAG_THRESHOLD:
+                if (gp - self._press_pos).manhattanLength() >= 2:
                     # start actual dragging — compute offset from top-left
                     self._drag_pos = self._press_pos - self.frameGeometry().topLeft()
             # If dragging is active, move the widget
