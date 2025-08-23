@@ -236,9 +236,11 @@ class CameraScanScreen(QWidget):
     def _update_overlay_positions(self):
         # Back button: always top-left, with margin
         margin = max(10, int(self.height() * 0.025))
-        btn_size = max(40, min(64, int(self.height() * 0.09)))
+        # Visual button size (allow larger values; min 64, max 256)
+        btn_size = max(64, min(int(self.height() * 0.12), 256))
         self.back_button.setFixedSize(btn_size, btn_size)
         self.back_button.move(margin, margin)
+
         # Info label: centered horizontally, near bottom
         info_size = self.info_label.size()
         x = max(0, (self.width() - info_size.width()) // 2)
