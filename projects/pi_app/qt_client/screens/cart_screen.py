@@ -26,7 +26,7 @@ class CartScreen(QWidget):
         # --- Left Panel: Shopping Cart ---
         self.cart_panel = self._create_cart_panel()
         self.cart_scroll = QScrollArea()
-        self.cart_scroll.setWidgetResizable(True)
+        self.cart_scroll.setWidgetResizable(resizable=True)
         self.cart_scroll.setWidget(self.cart_panel)
         self.main_layout.addWidget(self.cart_scroll, 7)
         # self.main_layout.addStretch(1)
