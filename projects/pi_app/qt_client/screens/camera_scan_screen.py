@@ -265,8 +265,4 @@ class CameraScanScreen(QWidget):
         """Show custom text in the info label, overwriting its current value."""
         self.info_label.setText(text)
         self.info_label.adjustSize()
-        self._update_overlay_positions()(self, text):
-        """Show custom text in the info label, overwriting its current value."""
-        self.info_label.setText(text)
-        self.info_label.adjustSize()
         self._update_overlay_positions()
