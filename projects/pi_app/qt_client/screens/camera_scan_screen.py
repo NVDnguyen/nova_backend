@@ -138,11 +138,11 @@ class CameraScanScreen(QWidget):
         self._overlay.raise_()
         self._overlay.show()
 
-    # ---- Threaded capture integration ----
-    def showEvent(self, event):
-        super().showEvent(event)
-        self.start_camera()
-        self._update_overlay_positions()
+    # # ---- Threaded capture integration ----
+    # def showEvent(self, event):
+    #     super().showEvent(event)
+    #     self.start_camera()
+    #     self._update_overlay_positions()
 
     def start_camera(self, device=0, backend=None):
         """Start the threaded camera worker. device and backend are forwarded to CameraWorker."""
