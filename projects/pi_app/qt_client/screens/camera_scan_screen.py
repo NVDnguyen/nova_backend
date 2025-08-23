@@ -138,11 +138,11 @@ class CameraScanScreen(QWidget):
         self._overlay.raise_()
         self._overlay.show()
 
-    # # ---- Threaded capture integration ----
-    # def showEvent(self, event):
-    #     super().showEvent(event)
-    #     self.start_camera()
-    #     self._update_overlay_positions()
+    # ---- Threaded capture integration ----
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.start_camera()
+        self._update_overlay_positions()
 
     def start_camera(self, device=0, backend=None):
         """Start the threaded camera worker. device and backend are forwarded to CameraWorker."""
@@ -263,6 +263,8 @@ class CameraScanScreen(QWidget):
 
     def show_info_text(self, text):
         """Show custom text in the info label, overwriting its current value."""
+        self.info_label.setText(text)
+        self.info_label.adjustSize()
         self.info_label.setText(text)
         self.info_label.adjustSize()
         self._update_overlay_positions()
