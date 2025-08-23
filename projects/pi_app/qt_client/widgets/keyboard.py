@@ -537,7 +537,7 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
             super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        print("mouseMoveEvent")
+        print("mouseMoveEvent",event.buttons())
         # Only consider moves when left button is down and we had a press
         if event.buttons() == QtCore.Qt.LeftButton and self._press_pos is not None:
             gp = event.globalPos()
@@ -555,7 +555,7 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
             super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        print("mouseReleaseEvent")
+        print("mouseReleaseEvent",event.button())
         if event.button() == QtCore.Qt.LeftButton:
             # clear both press and drag state
             self._press_pos = None
