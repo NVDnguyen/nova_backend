@@ -100,13 +100,16 @@ class ShoppingCartApp(QMainWindow):
 
         # --- UI Setup ---
         self.setWindowTitle("Smart Cart")
-        self.setGeometry(100, 100, 1200, 650) # Adjusted height slightly for potential home screen content
+        screen = QtWidgets.QApplication.primaryScreen()
+        screen_geom = screen.availableGeometry()
+        self.setGeometry(screen_geom.height()//50, 0, screen_geom.width(), screen_geom.height()//10) # Adjusted height slightly for potential home screen content
         self.setMinimumSize(400, 300)  # Ensure window is resizable
 
         # Create a container widget and layout for headline + stacked widget
         container = QWidget()
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        pad = screen_geom.height()//50
+        layout.setContentsMargins(pad, pad, pad, pad)
         layout.setSpacing(0)
 
         self.headline_label = QLabel("Smart Cart By Nova")

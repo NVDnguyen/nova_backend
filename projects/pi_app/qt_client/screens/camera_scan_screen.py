@@ -103,14 +103,25 @@ class CameraScanScreen(QWidget):
         top_row.setSpacing(0)
 
         # Back button (bigger click target)
-        self.back_button = QPushButton("←")
-        self.back_button.setMinimumSize(64, 64)   # bigger hit area
+
+        self.back_button = QPushButton("← Back")
+        self.back_button.setMinimumSize(64, 64)   # keep big hit area
         self.back_button.setMaximumSize(128, 128)
+        self.back_button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+        # remove padding from stylesheet (important for touch), keep visuals
         self.back_button.setStyleSheet(
-            "font-size: 20px; border-radius: 10px; border: 1.5px solid #bbb;"
-            "background: rgba(245,246,250,0.96); padding: 6px;"
+            "font-size: 20px;"
+            "border-radius: 10px;"
+            "border: 1.5px solid #bbb;"
+            "background: rgba(245,246,250,0.96);"
+            "padding: 0px;"                # <- removed padding here
+            "margin: 0px;"                 # keep margins at 0 (we use layout for spacing)
         )
+
         self.back_button.setObjectName("link_button")
+
+
         self.back_button.clicked.connect(lambda: self._on_back_clicked())
 
         top_row.addWidget(self.back_button, 0, Qt.AlignLeft | Qt.AlignTop)
@@ -263,8 +274,6 @@ class CameraScanScreen(QWidget):
 
     def show_info_text(self, text):
         """Show custom text in the info label, overwriting its current value."""
-        self.info_label.setText(text)
-        self.info_label.adjustSize()
         self.info_label.setText(text)
         self.info_label.adjustSize()
         self._update_overlay_positions()
