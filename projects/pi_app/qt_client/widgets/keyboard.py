@@ -119,6 +119,9 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
     def __init__(self, source, x_pos=0, y_pos=0, parent=None):
         super(AlphaNeumericVirtualKeyboard, self).__init__(parent)
         self.setSizePolicy(QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed))
+        self._press_pos = None
+        self._drag_pos = None
+        self.setAttribute(QtCore.Qt.WA_AcceptTouchEvents, True)
         self.capsLock = 1
         self.numberOnly = 2
         self.fractionNumber = 3
@@ -540,7 +543,7 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
             # If drag hasn't started yet, check threshold
             if self._drag_pos is None:
                 # Manhattan length is cheap; you can use euclidean if you prefer
-                if (gp - self._press_pos).manhattanLength() >= 2:
+                if (gp - self._press_pos).manhattanLength() >= 10:
                     # start actual dragging — compute offset from top-left
                     self._drag_pos = self._press_pos - self.frameGeometry().topLeft()
             # If dragging is active, move the widget
