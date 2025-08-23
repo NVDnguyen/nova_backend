@@ -106,7 +106,7 @@ class KeyButton(QtWidgets.QPushButton):
 from PyQt5.QtCore import pyqtSignal
 from PyQt5.QtCore import Qt
 
-class AlphaNeumericVirtualKeyboard(AutoClosePopup):
+class AlphaNeumericVirtualKeyboard(Qt.QWidget):
     focusChanged = pyqtSignal(bool) 
 
     def focusInEvent(self, event):
@@ -567,7 +567,6 @@ class AlphaNeumericVirtualKeyboard(AutoClosePopup):
             if not is_inside and self._outside_pos and not self._drag_pos:
                 self._outside_pos=True
                 self.hide()
-                event.accept()
         self._outside_pos=False
         self._press_pos = None
         self._drag_pos = None
