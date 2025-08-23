@@ -4,32 +4,6 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import Qt, QPoint, QEvent
 
 class AutoClosePopup(QWidget):
-    def __init__(self, parent=None):
-        # Use Popup (transient) + Frameless (no decoration)
-        super().__init__(parent, flags=Qt.Popup | Qt.FramelessWindowHint)
-
-        # Optional: look nicer (rounded white card)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)  # keep above other windows
-
-        # content widget (painted background via stylesheet)
-        container = QWidget(self)
-        container.setObjectName("container")
-        container.setStyleSheet("""
-            #container {
-                background: white;
-                border-radius: 8px;
-                padding: 10px;
-            }
-        """)
-        layout = QVBoxLayout(container)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.addWidget(QLabel("This is a frameless popup"))
-        layout.addWidget(QLabel("Click outside to close. Press Esc to close."))
-
-        container.adjustSize()
-        self.resize(container.size())
-
     # Most platforms will auto-close a Qt.Popup when it loses activation.
     # Add explicit fallback handlers to make this reliable:
     def focusOutEvent(self, event):
