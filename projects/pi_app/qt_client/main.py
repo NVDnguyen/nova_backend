@@ -42,9 +42,9 @@ class VirtualKeyboardLineEdit(OldQLineEdit):
         super().focusOutEvent(event)
         print("out focus")
         # Option A: try immediate query (often works)
-        new = QApplication.focusWidget()
-        print("focusOutEvent immediate -> new focus:", new)
-        super().focusOutEvent(event)
+        # new = QApplication.focusWidget()
+        # print("focusOutEvent immediate -> new focus:", new)
+        # super().focusOutEvent(event)
         # Only hide keyboard if we're not currently showing it
         # This prevents the keyboard from closing when it gains focus
         if self._custom_keyboard.hasFocus() or self.hasFocus():
