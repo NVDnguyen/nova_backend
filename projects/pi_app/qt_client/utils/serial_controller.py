@@ -120,9 +120,15 @@ class SILABSUARTReader:
     def calculate_crc16(self, data):
         """Calculate CRC16 for the given data."""
         crc = 0xFFFF
+        polynomial = 0xA001  # Đa thức phản chiếu của 0x8005
+
         for byte in data:
-            crc = self._CRC16_TABLE[(byte ^ crc) & 0x0F] ^ (crc >> 4)
-            crc = self._CRC16_TABLE[((byte >> 4) ^ crc) & 0x0F] ^ (crc >> 4)
+            crc ^= byte
+            for _ in range(8):
+                if crc & 0x0001:  # Nếu bit cuối cùng là 1
+                    crc = (crc >> 1) ^ polynomial
+                else:
+                    crc >>= 1
         return crc
 
     def open_serial(self):
