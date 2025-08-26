@@ -159,7 +159,7 @@ class SILABSUARTReader:
             state, weight = struct.unpack('<Bf', bytes(payload))
             #print(f"Received valid packet: state={state}, weight={weight}")
             print(f"Received valid packet: state={state}, weight={weight}")
-            weight = 10
+            
             self.rx_state = self._RX_STATE_WAIT_HEADER
             return {'state': state, 'weight': weight}
         else:
@@ -232,6 +232,7 @@ class SerialReaderThread(QThread):
             
             while self._is_running:
                 try:
+                    # LOG data 
                     data = self.serial.read_uart()
                     if data:
                         self.new_data_received.emit(str(data))
