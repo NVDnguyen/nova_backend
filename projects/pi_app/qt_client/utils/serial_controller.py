@@ -157,7 +157,10 @@ class SILABSUARTReader:
         """Process a valid packet."""
         if len(payload) == self._DATA_SIZE:
             state, weight = struct.unpack('<Bf', bytes(payload))
+            #print(f"Received valid packet: state={state}, weight={weight}")
             print(f"Received valid packet: state={state}, weight={weight}")
+            weight = 10
+            self.rx_state = self._RX_STATE_WAIT_HEADER
             return {'state': state, 'weight': weight}
         else:
             print(f"Unexpected payload length: {len(payload)}")
@@ -221,20 +224,25 @@ class SerialReaderThread(QThread):
         self.serial = SILABSUARTReader(self.port, self.baudrate)
         self._is_running = True
 
+    
     def run(self):
         try:
             self.serial.open_serial()
+            self.new_data_received.emit("Cổng serial mở thành công")
             
             while self._is_running:
                 try:
-                    line = self.serial.read_uart()
-                    if line:
-                        self.new_data_received.emit(line)
+                    data = self.serial.read_uart()
+                    if data:
+                        self.new_data_received.emit(str(data))
+                    time.sleep(0.01)  # Trì hoãn nhỏ để tránh sử dụng CPU quá mức
                 except Exception as e:
                     self.error_occurred.emit(str(e))
+                    time.sleep(1)  # Đợi trước khi thử lại sau khi gặp lỗi
         except Exception as e:
-            self.error_occurred.emit(f"Serial init error: {e}")
+            self.error_occurred.emit(f"Lỗi khởi tạo Serial: {e}")
         finally:
+            self.serial.close_serial()
             self.finished_signal.emit()
 
     def stop(self):
