@@ -1,0 +1,50 @@
+{
+    "OPN": "EFR32MG26B510F3200IM68-B",
+    "VERSION": "1.0.0",
+    "mcu_flags": {
+        "SECURE_BOOT_ANTI_ROLLBACK": true,
+        "SECURE_BOOT_ENABLE": true,
+        "SECURE_BOOT_PAGE_LOCK_FULL": false,
+        "SECURE_BOOT_PAGE_LOCK_NARROW": false,
+        "SECURE_BOOT_VERIFY_CERTIFICATE": false
+    },
+    "tamper_filter": {
+        "FILTER_PERIOD": 0,
+        "FILTER_THRESHOLD": 0,
+        "RESET_THRESHOLD": 0
+    },
+    "tamper_flags": {
+        "ALIVE_DURING_SLEEP": false,
+        "DGLITCH_ALWAYS_ON": false
+    },
+    "tamper_levels": {
+        "DCI_AUTH": 0,
+        "DECOUPLE_BOD": 4,
+        "DGLITCH": 0,
+        "DPLL_FALL": 0,
+        "DPLL_RISE": 0,
+        "FILTER_COUNTER": 0,
+        "MAILBOX_AUTH": 0,
+        "OTP_READ": 4,
+        "PRS0": 0,
+        "PRS1": 0,
+        "PRS2": 0,
+        "PRS3": 0,
+        "PRS4": 0,
+        "PRS5": 0,
+        "PRS6": 0,
+        "SECURE_LOCK": 4,
+        "SELF_TEST": 4,
+        "SE_CODE_AUTH": 4,
+        "SE_HARDFAULT": 4,
+        "SE_ICACHE": 4,
+        "SE_RAM": 0,
+        "SE_RAM_CRC": 4,
+        "SOFTWARE_ASSERTION": 4,
+        "TEMP_SENSOR": 0,
+        "TRNG_MONITOR": 0,
+        "USER_CODE_AUTH": 4,
+        "VGLITCH": 0,
+        "WATCHDOG": 4
+    }
+}
