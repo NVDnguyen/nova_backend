@@ -114,7 +114,7 @@ class ShoppingCartApp(QMainWindow):
 
         self.headline_label = QLabel("Smart Cart By Nova")
         self.headline_label.setAlignment(Qt.AlignCenter)
-        self.headline_label.setStyleSheet("font-size: 32px; font-weight: bold; padding: 16px; background: #f5f5f5;")
+        self.headline_label.setStyleSheet("font-size: 20px; font-weight: bold; padding: 14px; background: #f5f5f5;")
         layout.addWidget(self.headline_label)
 
         self.stacked_widget = QStackedWidget()
