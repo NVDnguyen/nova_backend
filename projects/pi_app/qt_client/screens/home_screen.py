@@ -81,6 +81,30 @@ class HomeScreen(QWidget):
         self.action_buttons_layout.addWidget(self.map_button)
         layout.addLayout(self.action_buttons_layout)
 
+        # --- UART Simulation Button ---
+        self.uart_simulate_button = QPushButton("Simulate UART Event")
+        self.uart_simulate_button.setObjectName("simulation_button")
+        self.uart_simulate_button.setMinimumHeight(44)
+        self.uart_simulate_button.setStyleSheet("""
+            QPushButton {
+                background-color: #FF9800;
+                color: white;
+                font-size: 15px;
+                font-weight: bold;
+                min-width: 200px;
+                border: none;
+                border-radius: 5px;
+                padding: 10px;
+            }
+            QPushButton:hover {
+                background-color: #F57C00;
+            }
+            QPushButton:pressed {
+                background-color: #E65100;
+            }
+        """)
+        layout.addWidget(self.uart_simulate_button, alignment=Qt.AlignCenter)
+
         self.login_button = QPushButton("Logout")
         self.login_button.setObjectName("link_button")
         self.login_button.setMinimumHeight(36)
