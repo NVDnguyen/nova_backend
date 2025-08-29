@@ -28,7 +28,6 @@ class QuantityDialog(QDialog):
         
         self.setWindowTitle("Enter Quantity")
         self.setModal(True)
-        self.setFixedSize(400, 250)
         
         # Make dialog stay on top and be prominent
         self.setWindowFlags(Qt.Dialog | Qt.WindowStaysOnTopHint)

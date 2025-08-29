@@ -24,7 +24,7 @@ class ToastWidget(QWidget):
         
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setFixedHeight(60)
+        # self.setFixedHeight(60)
         
         self.init_ui()
         self.setup_animations()

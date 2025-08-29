@@ -77,7 +77,12 @@ class CameraScanScreen(QWidget):
         self._scan_timeout_timer.timeout.connect(self._on_scan_timeout)
         self._scanning_active = False
         self.init_ui()
-
+    def setText(self,text):
+        print("setText",text)
+        if self.info_label.text()!=text:
+            return self.info_label.setText(text)
+    def getText(self) -> str:
+        return self.info_label.text()
     def init_ui(self):
         # main layout that holds the camera widget only
         layout = QVBoxLayout(self)
@@ -218,6 +223,7 @@ class CameraScanScreen(QWidget):
         """Stop camera when screen is hidden."""
         super().hideEvent(event)
         self.stop_scanning()
+        self.last_barcode=None
 
     def start_scanning(self):
         """Start camera capture and barcode scanning."""
@@ -226,7 +232,8 @@ class CameraScanScreen(QWidget):
 
         self._scanning_active = True
         self.retry_button.hide()
-        self.info_label.setText("Position barcode in camera view")
+        if not self.last_barcode:
+            self.setText("Position barcode in camera view")
         
         # Start scan timeout (30 seconds)
         self._scan_timeout_timer.start(30000)
@@ -262,7 +269,7 @@ class CameraScanScreen(QWidget):
         except Exception as e:
             self._on_camera_error(f"Failed to start camera: {e}")
 
-    def stop_scanning(self):
+    def stop_scanning(self,clear=True):
         """Stop camera capture and scanning."""
         if not self._scanning_active:
             return
@@ -274,59 +281,65 @@ class CameraScanScreen(QWidget):
             self._cam_worker.stop()
             self._cam_worker.wait(1000)
             self._cam_worker = None
-
-        # Clear camera display
-        self.camera_frame.clear()
-        self.camera_frame.setText("Camera stopped")
+        if clear:
+            self.camera_frame.clear()
+            self.camera_frame.setText("Camera stopped")
 
     def _on_frame_ready(self, frame):
         """Handle new camera frame."""
         if not self._scanning_active:
             return
-
         try:
-            # Convert frame to Qt format and display
-            height, width, channel = frame.shape
-            bytes_per_line = 3 * width
-            q_image = QImage(frame.data, width, height, bytes_per_line, QImage.Format_RGB888).rgbSwapped()
-            
-            # Scale image to fit display while maintaining aspect ratio
-            pixmap = QPixmap.fromImage(q_image)
-            scaled_pixmap = pixmap.scaled(
-                self.camera_frame.size(), 
-                Qt.KeepAspectRatio, 
-                Qt.SmoothTransformation
-            )
-            self.camera_frame.setPixmap(scaled_pixmap)
-
             # Scan for barcodes
             barcodes = pyzbar.decode(frame)
-            if barcodes:
-                for barcode in barcodes:
-                    barcode_data = barcode.data.decode('utf-8')
-                    if barcode_data and barcode_data != self.last_barcode:
-                        self.last_barcode = barcode_data
-                        self._on_barcode_detected(barcode_data)
-                        return
+            # Draw bounding boxes on a copy of the frame
+            draw_frame = frame.copy()
+            for barcode in barcodes:
+                rect = barcode.rect
+                # Draw rectangle: (x, y), (x+w, y+h)
+                cv2.rectangle(
+                    draw_frame,
+                    (rect.left, rect.top),
+                    (rect.left + rect.width, rect.top + rect.height),
+                    (0, 255, 0), 2
+                )
+                # Optionally, draw the barcode data above the box
+                barcode_data = barcode.data.decode('utf-8')
+                cv2.putText(
+                    draw_frame,
+                    barcode_data,
+                    (rect.left, rect.top - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.6,
+                    (0, 255, 0),
+                    2
+                )
 
+            # Convert to RGB for Qt
+            rgb_image = cv2.cvtColor(draw_frame, cv2.COLOR_BGR2RGB)
+            h, w, ch = rgb_image.shape
+            bytes_per_line = ch * w
+            qt_image = QImage(rgb_image.data, w, h, bytes_per_line, QImage.Format_RGB888)
+            scaled_pixmap = QPixmap.fromImage(qt_image).scaled(self.camera_frame.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.camera_frame.setPixmap(scaled_pixmap)
+
+            for barcode in barcodes:
+                barcode_data = barcode.data.decode('utf-8')
+                if barcode_data != self.last_barcode:
+                    self.last_barcode = barcode_data
+                    self.barcode_scanned.emit(barcode_data)
+                    self.last_barcode = barcode_data
+                    # self.setText(f"Barcode scanned: {barcode_data}")
+                    self.barcode_scanned.emit(barcode_data)
+                    break
         except Exception as e:
             print(f"Error processing camera frame: {e}")
-
-    def _on_barcode_detected(self, barcode: str):
-        """Handle successful barcode detection."""
-        if not self._scanning_active:
-            return
-
-        print(f"Barcode detected: {barcode}")
-        self.stop_scanning()
-        self.info_label.setText(f"Barcode scanned: {barcode}")
-        self.barcode_scanned.emit(barcode)
 
     def _on_camera_error(self, error_msg: str):
         """Handle camera errors."""
         print(f"Camera error: {error_msg}")
         self.stop_scanning()
-        self.info_label.setText(f"Camera error: {error_msg}")
+        self.setText(f"Camera error: {error_msg}")
         self.retry_button.show()
 
     def _on_scan_timeout(self):
@@ -336,7 +349,7 @@ class CameraScanScreen(QWidget):
 
         print("Scan timeout")
         self.stop_scanning()
-        self.info_label.setText("Scan timeout. Try manual entry or retry.")
+        self.setText("Scan timeout. Try manual entry or retry.")
         self.retry_button.show()
         self.scan_failed.emit()
 

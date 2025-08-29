@@ -2,8 +2,11 @@
 
 import json
 import logging
-from typing import Dict, Any
-from PyQt5.QtCore import QThread, pyqtSignal, QMutex, QMutexLocker
+import time
+from typing import Dict, Any, Optional
+from PyQt5.QtCore import QThread, pyqtSignal, QMutex, QMutexLocker, QTimer
+from .uart_factory import UartFactory
+from .base_uart import BaseUart
 
 
 class UARTListener(QThread):
@@ -19,34 +22,163 @@ class UARTListener(QThread):
     connectionStatusChanged = pyqtSignal(bool)  # Emitted when connection status changes
     errorOccurred = pyqtSignal(str)  # Emitted when an error occurs
     
-    def __init__(self, port: str = None, baudrate: int = 9600, parent=None):
+    def __init__(self, uart_instance: BaseUart = None, parent=None):
         super().__init__(parent)
-        self.port = port
-        self.baudrate = baudrate
         self.logger = logging.getLogger(__name__)
         self._running = False
         self._mutex = QMutex()
         
-        # Mock mode for testing
-        self._mock_mode = port is None or port == "mock"
+        # Use provided UART instance or create one via factory
+        self.uart = uart_instance or UartFactory.create_uart()
         
+        # For mock UART, we need a timer to periodically check for simulated events
+        self._mock_timer = QTimer()
+        self._mock_timer.timeout.connect(self._check_mock_events)
+        
+    def set_uart_instance(self, uart_instance: BaseUart):
+        """Set a new UART instance (useful for testing)."""
+        with QMutexLocker(self._mutex):
+            if self._running:
+                self.logger.warning("Cannot change UART instance while running")
+                return
+            
+            if self.uart and self.uart.is_open:
+                self.uart.close()
+            
+            self.uart = uart_instance
+    
     def run(self):
         """Main thread execution loop."""
         with QMutexLocker(self._mutex):
             self._running = True
         
         try:
-            if self._mock_mode:
+            # Open UART connection
+            self.uart.open()
+            self.connectionStatusChanged.emit(True)
+            
+            # Start appropriate read loop
+            if hasattr(self.uart, 'mock_uart'):  # MockUart instance
                 self._run_mock_mode()
-            else:
+            else:  # RealUart instance
                 self._run_real_uart()
+                
         except Exception as e:
             self.logger.error(f"UART listener error: {e}")
             self.errorOccurred.emit(f"UART listener error: {e}")
         finally:
-            with QMutexLocker(self._mutex):
-                self._running = False
-            self.connectionStatusChanged.emit(False)
+            self._cleanup()
+    
+    def stop(self):
+        """Stop the UART listener thread."""
+        with QMutexLocker(self._mutex):
+            self._running = False
+        
+        # Stop mock timer if running
+        if self._mock_timer.isActive():
+            self._mock_timer.stop()
+    
+    def _cleanup(self):
+        """Clean up resources."""
+        with QMutexLocker(self._mutex):
+            self._running = False
+        
+        if self._mock_timer.isActive():
+            self._mock_timer.stop()
+        
+        if self.uart and self.uart.is_open:
+            self.uart.close()
+        
+        self.connectionStatusChanged.emit(False)
+    
+    def _run_mock_mode(self):
+        """Run in mock mode - periodically check for simulated events."""
+        self.logger.info("UART listener running in mock mode")
+        
+        # Start timer to check for mock events every 100ms
+        self._mock_timer.start(100)
+        
+        # Keep thread alive while running
+        while self._is_running():
+            self.msleep(100)  # Sleep for 100ms
+    
+    def _run_real_uart(self):
+        """Run in real UART mode - continuously read from serial port."""
+        self.logger.info("UART listener running in real UART mode")
+        
+        buffer = b""
+        
+        while self._is_running():
+            try:
+                # Read data from UART
+                data = self.uart.receive()
+                
+                if data:
+                    buffer += data
+                    
+                    # Process complete messages (assuming line-based protocol)
+                    while b'\n' in buffer:
+                        line, buffer = buffer.split(b'\n', 1)
+                        self._process_uart_line(line.decode('utf-8').strip())
+                else:
+                    # No data available, sleep briefly to avoid busy waiting
+                    self.msleep(10)
+                    
+            except Exception as e:
+                self.logger.error(f"Error reading from UART: {e}")
+                self.errorOccurred.emit(f"Error reading from UART: {e}")
+                break
+    
+    def _check_mock_events(self):
+        """Check for mock UART events (called by timer)."""
+        if not self._is_running():
+            return
+        
+        try:
+            # Check if there's any data in the mock UART buffer
+            data = self.uart.receive()
+            
+            if data:
+                # Decode and process the mock event
+                try:
+                    event_str = data.decode('utf-8')
+                    event = json.loads(event_str)
+                    self.logger.debug(f"Mock UART received event: {event}")
+                    self.uartEventReceived.emit(event)
+                except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                    self.logger.error(f"Failed to parse mock UART event: {e}")
+                    
+        except Exception as e:
+            self.logger.error(f"Error checking mock events: {e}")
+    
+    def _process_uart_line(self, line: str):
+        """Process a line of UART data."""
+        if not line:
+            return
+        
+        try:
+            # Try to parse as JSON
+            event = json.loads(line)
+            self.logger.debug(f"UART received event: {event}")
+            self.uartEventReceived.emit(event)
+            
+        except json.JSONDecodeError as e:
+            self.logger.warning(f"Failed to parse UART line as JSON: {line} - {e}")
+            # Could emit raw data or handle non-JSON protocols here
+        except Exception as e:
+            self.logger.error(f"Error processing UART line: {e}")
+    
+    def _is_running(self) -> bool:
+        """Check if the thread should continue running."""
+        with QMutexLocker(self._mutex):
+            return self._running
+    
+    def simulate_event(self, event: Dict[str, Any]):
+        """Simulate an event (for mock UART only)."""
+        if hasattr(self.uart, 'simulate_event'):
+            self.uart.simulate_event(event)
+        else:
+            self.logger.warning("simulate_event called on non-mock UART")
     
     def _run_mock_mode(self):
         """Run in mock mode for testing without real UART hardware."""
