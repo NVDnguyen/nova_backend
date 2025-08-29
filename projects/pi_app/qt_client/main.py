@@ -10,6 +10,18 @@ def _has_qt_virtual_keyboard() -> bool:
     if sys.platform == "darwin":
         return True
     return False
+import os
+import sys
+from PyQt5.QtWidgets import QLineEdit, QApplication, QMainWindow
+from PyQt5.QtCore import Qt, QProcess, QProcessEnvironment, QEvent, QTimer
+from PyQt5.QtGui import QGuiApplication
+os.environ["QT_IM_MODULE"] = "qtvirtualkeyboard"
+def _has_qt_virtual_keyboard() -> bool:
+    if os.environ.get("QT_IM_MODULE", "").lower() == "qtvirtualkeyboard":
+        return True
+    if sys.platform == "darwin":
+        return True
+    return False
 
 from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
 OldQLineEdit=QLineEdit
