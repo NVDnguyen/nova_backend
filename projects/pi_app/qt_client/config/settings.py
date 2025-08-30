@@ -3,7 +3,8 @@ from pathlib import Path
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
-    API_BASE_URL: str = "http://127.0.0.1:5001"
+    # API_BASE_URL: str = "http://127.0.0.1:5001"
+    API_BASE_URL: str = "http://3.89.133.123:5001"
     SERIAL_PORT: str = "/dev/ttyUSB0"  # Update to your serial port
     SERIAL_BAUDRATE: int = 115200
     ANCHORS: list = [  # Add anchor positions to settings
