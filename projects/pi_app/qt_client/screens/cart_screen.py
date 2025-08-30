@@ -5,6 +5,10 @@ from PyQt5.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QGridLayout, QLa
                              QSizePolicy, QScrollArea)
 from PyQt5.QtCore import Qt, pyqtSignal
 from widgets.product_widget import ProductWidget
+from PyQt5.QtGui import QIcon
+from PyQt5.QtCore import QSize
+
+
 class CartScreen(QWidget):
     """
     A QWidget representing the entire cart screen, including product list and order summary.
@@ -54,8 +58,8 @@ class CartScreen(QWidget):
         self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
         self.continue_shopping_button.setMinimumHeight(60)
         self.continue_shopping_button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.continue_shopping_button.setStyleSheet("font-size: 20px;")
-        top_row.addWidget(self.continue_shopping_button, alignment=Qt.AlignLeft)
+        self.continue_shopping_button.setStyleSheet("font-size: 14px;")
+        top_row.addWidget(self.continue_shopping_button, alignment=Qt.AlignRight)
 
         # Centered title
         top_row.addStretch(1)
@@ -208,6 +212,7 @@ class CartScreen(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+
 
     def set_cart_products(self, products):
         """Set the products in the cart and update the UI."""
