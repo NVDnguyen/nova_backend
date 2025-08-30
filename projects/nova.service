@@ -1,0 +1,17 @@
+[Unit]
+Description=ICC-25 Nova Manager Service
+After=network-online.target systemd-udev-settle.service graphical.target
+Wants=network-online.target systemd-udev-settle.service
+
+# ConditionPathExists=/dev/ttyACM*
+ConditionPathExists=/dev/dri/card0
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/icc-25-nova/projects
+ExecStart=/home/pi/icc-25-nova/projects/run.sh
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

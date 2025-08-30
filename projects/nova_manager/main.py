@@ -8,17 +8,20 @@ import time
 from silabs_cli.silabs_comm import SilabsCommander
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QFrame, QLabel, QProgressBar, 
                              QPushButton, QVBoxLayout, QWidget)
-from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont
 import sys
 
-TAG_PATTERN = r"v\d+\.\d+\.\d+"  # (v1.0.0)
+# Define tag pattern for git tags (e.g., v1.0.0)
+TAG_PATTERN = r"v\d+\.\d+\.\d+"
 
+# Set up paths
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 icc_25_nova_path = parent_dir  # Adjust as necessary
-LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.log")  # File log
+LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.log")
 main_program_path = os.path.join(parent_dir, "pi_app", "qt_client", "run.sh")
 scale_firmware_folder_path = os.path.join(parent_dir, "scale_firmware")
+print(f"Using repository path: {icc_25_nova_path}")
 
 # Set up logging
 logging.basicConfig(
@@ -28,6 +31,11 @@ logging.basicConfig(
 )
 
 class UpdateGUI(QMainWindow):
+    # Define signals for thread-safe GUI updates
+    status_updated = pyqtSignal(str)
+    progress_updated = pyqtSignal(int)
+    result_shown = pyqtSignal(str, str)
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SCI by NOVA - Firmware Update")
@@ -110,8 +118,8 @@ class UpdateGUI(QMainWindow):
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setFont(QFont("Helvetica", 10, QFont.Bold))
         self.cancel_button.setStyleSheet(
-            f"background-color: {self.cancel_color}; color: white; padding: 8px;"
-            f"border: none; border-radius: 5px;"
+            f"QPushButton {{ background-color: {self.cancel_color}; color: white; padding: 8px; "
+            f"border: none; border-radius: 5px; }}"
             f"QPushButton:hover {{ background-color: #B71C1C; }}"
         )
         self.cancel_button.setFixedWidth(100)
@@ -129,13 +137,18 @@ class UpdateGUI(QMainWindow):
         self.spinner_chars = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
         self.spinner_index = 0
 
+        # Connect signals to slots
+        self.status_updated.connect(self.update_status)
+        self.progress_updated.connect(self.update_progress)
+        self.result_shown.connect(self.show_result)
+
     def update_status(self, message):
-        """Update the status label in a thread-safe way"""
+        """Update the status label"""
         if not self.cancelled:
             self.status_label.setText(message)
 
     def update_progress(self, value):
-        """Update the progress bar and percentage in a thread-safe way"""
+        """Update the progress bar and percentage"""
         if not self.cancelled:
             self.progress.setValue(int(value))
             self.progress_label.setText(f"{int(value)}%")
@@ -167,17 +180,18 @@ class UpdateGUI(QMainWindow):
         """Cancel the update process"""
         self.cancelled = True
         self.complete_event.set()
-        self.show_result("Update cancelled by user.", "yellow")
+        self.result_shown.emit("Update cancelled by user.", "yellow")
         logging.info("Update process cancelled by user.")
 
 def run_command(command, cwd=None):
     """Run a shell command and return the output"""
     try:
-        result = subprocess.run(command, cwd=cwd, shell=True, capture_output=True, text=True)
-        if result.returncode != 0:
-            logging.error(f"Command failed: {command}\n{result.stderr}")
-            return False, result.stderr
+        result = subprocess.run(command, cwd=cwd, shell=True, capture_output=True, text=True, check=True)
+        logging.info(f"Command executed: {command}\nOutput: {result.stdout}")
         return True, result.stdout
+    except subprocess.CalledProcessError as e:
+        logging.error(f"Command failed: {command}\nStderr: {e.stderr}")
+        return False, e.stderr
     except Exception as e:
         logging.error(f"Exception running command {command}: {str(e)}")
         return False, str(e)
@@ -244,16 +258,21 @@ def pull_updates():
     logging.info(f"Successfully synced to tag {latest_tag}")
     return True, None
 
-def run_program():
+def run_program(gui=None):
     """Run the main program"""
     logging.info("Running main program...")
+    if gui is not None:
+        gui.close() 
     try:
-        result = subprocess.run(f"bash {main_program_path}", shell=True, capture_output=True, text=True)
-        logging.info("Main program executed successfully")
-        return True, None
+        os.execv("/bin/bash", ["bash", main_program_path])
     except subprocess.CalledProcessError as e:
-        logging.error(f"Failed to run main program: {str(e)}")
-        return False, str(e)
+        logging.error(f"Failed to run main program: {e}\nStdout: {e.stdout}\nStderr: {e.stderr}")
+        return False, f"{e}\nStderr: {e.stderr}"
+    except Exception as e:
+        logging.error(f"Unexpected error in run_program: {str(e)}")
+        return False, str(e)  
+    
+
 
 def rollback():
     """Rollback to the previous tag"""
@@ -272,7 +291,7 @@ def rollback():
 def update_scale_firmware(gui):
     """Update the scale firmware with simulated progress"""
     logging.info("Updating scale firmware...")
-    gui.update_status("Updating scale firmware...")
+    gui.status_updated.emit("Updating scale firmware...")
     gui.complete_event.clear()
     gui.start_spinner()
 
@@ -292,8 +311,8 @@ def update_scale_firmware(gui):
         if gui.cancelled:
             gui.complete_event.set()
             return False, "Firmware update cancelled"
-        gui.update_progress(50 + i * 5)
-        time.sleep(0.5)
+        gui.progress_updated.emit(50 + i * 5)
+        time.sleep(1.0)  # Increased to reduce CPU load
         
     commander.flash_signed_from_s37(input_file=s37_file)
     gui.complete_event.set()
@@ -302,82 +321,91 @@ def update_scale_firmware(gui):
     
     return (True, None) if verify else (False, "Firmware update failed")
 
+def run_update_process(gui):
+    """Run the update process in a separate thread"""
+    try:
+        gui.progress_updated.emit(10)
+        gui.status_updated.emit("Checking for updates...")
+        has_update, current_tag = check_for_updates()
+        if gui.cancelled:
+            return
+        if not has_update:
+            gui.status_updated.emit("No updates available. Launching SCI...")
+            gui.progress_updated.emit(100)
+            success, error = run_program(gui)
+            if not success:
+                gui.result_shown.emit(f"Program failed to run: {error}", "red")
+                return
+            gui.result_shown.emit("No updates. SCI launched successfully.", "green")
+            return
+
+        gui.status_updated.emit(f"New tag found: {get_latest_remote_tag()}! Syncing with remote...")
+        gui.progress_updated.emit(30)
+        success, error = pull_updates()
+        if gui.cancelled:
+            return
+        if not success:
+            gui.result_shown.emit(f"Failed to sync with remote: {error}. Launching current version.", "red")
+            run_program(gui)
+            return
+
+        success, error = update_scale_firmware(gui)
+        if gui.cancelled:
+            return
+        if not success:
+            gui.status_updated.emit("Firmware update failed. Rolling back...")
+            gui.progress_updated.emit(80)
+            rollback_success, rollback_error = rollback()
+            if not rollback_success:
+                gui.result_shown.emit(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
+                return
+            gui.result_shown.emit(f"Firmware update failed: {error}. Rolled back.", "orange")
+            run_program(gui)
+            return
+
+        gui.status_updated.emit("Firmware updated. Launching SCI...")
+        gui.progress_updated.emit(100)
+        success, error = run_program(gui)
+        if gui.cancelled:
+            return
+        if not success:
+            gui.status_updated.emit("Main program failed. Rolling back...")
+            gui.progress_updated.emit(80)
+            rollback_success, rollback_error = rollback()
+            if not rollback_success:
+                gui.result_shown.emit(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
+                return
+            gui.result_shown.emit(f"Main program failed: {error}. Rolled back.", "orange")
+            run_program(gui)
+            return
+
+        gui.result_shown.emit("Update and SCI launched successfully!", "green")
+
+    except Exception as e:
+        logging.error(f"Unexpected error: {str(e)}")
+        gui.result_shown.emit(f"Unexpected error: {str(e)}", "red")
+        rollback_success, rollback_error = rollback()
+        if not rollback_success:
+            gui.result_shown.emit(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
+            return
+
 def main():
+    # Verify repository path
     if not icc_25_nova_path or not os.path.exists(icc_25_nova_path):
         logging.error(f"Repository path {icc_25_nova_path} does not exist")
         return
 
+    # Ensure run.sh is executable
+    if os.path.exists(main_program_path):
+        subprocess.run(f"chmod +x {main_program_path}", shell=True)
+    else:
+        logging.error(f"Main program path {main_program_path} does not exist")
+        return
+
+    # Initialize Qt application
     app = QApplication(sys.argv)
     gui = UpdateGUI()
-
-    def run_update_process():
-        try:
-            gui.update_progress(10)
-            gui.update_status("Checking for updates...")
-            has_update, current_tag = check_for_updates()
-            if gui.cancelled:
-                return
-            if not has_update:
-                gui.update_status("No updates available. Launching SCI...")
-                gui.update_progress(100)
-                success, error = run_program()
-                if not success:
-                    gui.show_result(f"Program failed to run: {error}", "red")
-                    return
-                gui.show_result("No updates. SCI launched successfully.", "green")
-                return
-
-            gui.update_status(f"New tag found: {get_latest_remote_tag()}! Syncing with remote...")
-            gui.update_progress(30)
-            success, error = pull_updates()
-            if gui.cancelled:
-                return
-            if not success:
-                gui.show_result(f"Failed to sync with remote: {error}. Launching current version.", "red")
-                run_program()
-                return
-
-            success, error = update_scale_firmware(gui)
-            if gui.cancelled:
-                return
-            if not success:
-                gui.update_status("Firmware update failed. Rolling back...")
-                gui.update_progress(80)
-                rollback_success, rollback_error = rollback()
-                if not rollback_success:
-                    gui.show_result(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
-                    return
-                gui.show_result(f"Firmware update failed: {error}. Rolled back.", "orange")
-                run_program()
-                return
-
-            gui.update_status("Firmware updated. Launching SCI...")
-            gui.update_progress(100)
-            success, error = run_program()
-            if gui.cancelled:
-                return
-            if not success:
-                gui.update_status("Main program failed. Rolling back...")
-                gui.update_progress(80)
-                rollback_success, rollback_error = rollback()
-                if not rollback_success:
-                    gui.show_result(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
-                    return
-                gui.show_result(f"Main program failed: {error}. Rolled back.", "orange")
-                run_program()
-                return
-
-            gui.show_result("Update and SCI launched successfully!", "green")
-
-        except Exception as e:
-            logging.error(f"Unexpected error: {str(e)}")
-            gui.show_result(f"Unexpected error: {str(e)}", "red")
-            rollback_success, rollback_error = rollback()
-            if not rollback_success:
-                gui.show_result(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
-                return
-
-    threading.Thread(target=run_update_process, daemon=True).start()
+    threading.Thread(target=lambda: run_update_process(gui), daemon=True).start()
     gui.show()
     sys.exit(app.exec_())
 
