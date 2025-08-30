@@ -66,6 +66,8 @@ class MapScreen(QWidget):
 
         # PlotWidget
         self.plot_widget = pg.PlotWidget()
+        # self.plot_widget.hideAxis('bottom')
+        # self.plot_widget.hideAxis('left')
         self.plot_widget.setBackground('w')
         main_layout.addWidget(self.plot_widget)
 
@@ -356,11 +358,41 @@ class MapScreen(QWidget):
         # Position the suggestions list globally under the search bar
         search_bar_geom = self.search_bar.geometry()
         global_pos = self.search_bar.mapToGlobal(QPoint(0, search_bar_geom.height()))
-        width = search_bar_geom.width()
+        
+        # auto width height
+        max_text_width = self.suggestions_list.sizeHintForColumn(0) + 10
+        width = max(search_bar_geom.width(), max_text_width, 300)
+
         row_height = self.suggestions_list.sizeHintForRow(0) or 24
         visible_count = min(self.suggestions_list.count(), 6)
-        height = row_height * visible_count + 4
+        height = row_height * visible_count + 10
+        
         self.suggestions_list.setGeometry(global_pos.x(), global_pos.y(), width, height)
+        self.suggestions_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.suggestions_list.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.suggestions_list.setStyleSheet("""
+            QListWidget {
+                font-size: 18px; 
+                border-radius: 8px; 
+                border: 2px solid #ddd; 
+                background: #fafbfc; 
+                min-width: 120px; 
+                min-height: 40px;
+            }
+            QScrollBar:vertical {
+                width: 30ccpx;         
+                margin: 2px 0 2px 0;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical {
+                background: #bbb;
+                border-radius: 4px;
+                min-height: 20px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0;  /* bỏ nút mũi tên trên dưới */
+            }
+        """)
 
     def on_suggestion_clicked(self, item):
         self.suggestions_list.hide()  # Hide after selection
