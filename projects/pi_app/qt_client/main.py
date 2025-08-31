@@ -1,3 +1,5 @@
+# main.py
+# Virtual Keyboard Integration for QLineEdit
 import os
 import sys
 from PyQt5.QtWidgets import QLineEdit, QApplication, QMainWindow
@@ -11,7 +13,7 @@ def _has_qt_virtual_keyboard() -> bool:
         return True
     return False
 
-from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
+from widgets.keyboard1 import get_keyboard,_AlphaNeumericVirtualKeyboard
 OldQLineEdit=QLineEdit
 class VirtualKeyboardLineEdit(OldQLineEdit):
     def __init__(self, *args, **kwargs):
@@ -59,6 +61,7 @@ class VirtualKeyboardLineEdit(OldQLineEdit):
         if self._custom_keyboard:
             self._custom_keyboard.hide()
             self._keyboard_showing = False
+         
 from PyQt5 import QtWidgets
 QtWidgets.QLineEdit = VirtualKeyboardLineEdit
 # main.py
@@ -75,7 +78,7 @@ import logging
 
 from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QStackedWidget, QWidget, QVBoxLayout, QPushButton, QMessageBox, QInputDialog, QDialog, QSizePolicy, QHBoxLayout, QProgressBar
 from PyQt5.QtCore import pyqtSlot, Qt, QTimer
-
+from utils.camera_auto import CameraAuto
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
 from utils.serial_controller import SerialReaderThread, SerialWriterThread
@@ -97,7 +100,26 @@ class ShoppingCartApp(QMainWindow):
         # --- Data Model ---
         # This will be populated from the backend API
         self.products_in_cart = []
+        # Initialize API worker and thread
+        self.api_thread = QThread()
+        self.api_worker = ApiWorker(self.api_client)
+        self.api_worker.moveToThread(self.api_thread)
 
+        # Connect API worker signals to existing slots
+        self.api_worker.products_fetched.connect(self.on_products_fetched)
+        self.api_worker.barcode_fetched.connect(self.on_barcode_fetched)
+        self.api_worker.checkout_completed.connect(self.on_checkout_completed)
+        self.api_worker.login_success.connect(self.on_login_success)
+        self.api_worker.login_failure.connect(self.on_login_failure)
+        self.api_worker.logout_success.connect(self.on_logout_success)
+        self.api_worker.api_error.connect(self.on_api_error)
+        self.api_worker.token_refresh_needed.connect(self.on_token_refresh_needed)
+        self.api_worker.tokens_set.connect(self.on_tokens_set)
+
+        # Start the API thread
+        self.api_thread.start()
+        
+        
         # --- UI Setup ---
         self.setWindowTitle("Smart Cart")
         screen = QtWidgets.QApplication.primaryScreen()

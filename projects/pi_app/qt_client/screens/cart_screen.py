@@ -9,6 +9,7 @@ from PyQt5.QtGui import QIcon
 from PyQt5 import QtCore
 from utils.icon_manager import IconManager
 from widgets.touchscroll_area import TouchScrollArea
+from PyQt5.QtCore import QTimer
 class CartScreen(QWidget):
     """
     A QWidget representing the entire cart screen, including product list and order summary.
@@ -22,6 +23,9 @@ class CartScreen(QWidget):
         self.currency = currency
         self.summary_visible = True  # Track summary panel visibility
         self.is_animating = False   # Track if animation is in progress
+        self.debounce_timer = QTimer()
+        self.debounce_timer.setSingleShot(True)
+        self.debounce_timer.setInterval(200)
         self.init_ui()
 
 
@@ -240,7 +244,11 @@ class CartScreen(QWidget):
 
     def set_camera_scan_callback(self, callback):
         """Expose the clicked event for the camera scan button."""
-        self.camera_btn.clicked.connect(callback)
+        def debounced_continue():
+            if not self.debounce_timer.isActive():
+                self.debounce_timer.start()
+                callback()
+        self.camera_btn.clicked.connect(debounced_continue)        
 
     def _add_barcode_input(self):
         """Add a barcode input field and button for demo/testing."""
@@ -350,11 +358,19 @@ class CartScreen(QWidget):
     def set_checkout_callback(self, callback):
         """Set a callback function for the checkout button."""
         self.checkout_callback = callback
-        self.checkout_button.clicked.connect(callback)
+        def debounced_checkout():
+            if not self.debounce_timer.isActive():
+                self.debounce_timer.start()
+                self.checkout_callback()
+        self.checkout_button.clicked.connect(debounced_checkout)
 
     def set_continue_shopping_callback(self, callback):
         """Set a callback function for the continue shopping button."""
-        self.continue_shopping_button.clicked.connect(callback)
+        def debounced_continue():
+            if not self.debounce_timer.isActive():
+                self.debounce_timer.start()
+                callback()
+        self.continue_shopping_button.clicked.connect(debounced_continue)
         
     def resizeEvent(self, event):
         super().resizeEvent(event)

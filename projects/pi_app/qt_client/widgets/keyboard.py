@@ -569,7 +569,12 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
         self._outside_pos=False
         self._press_pos = None
         self._drag_pos = None
+
+
+
 keyboard:"_AlphaNeumericVirtualKeyboard"=None
+
+
 def get_keyboard(source, x_pos=None, y_pos=None, parent=None):
     global keyboard
     if x_pos is None or y_pos is None:
