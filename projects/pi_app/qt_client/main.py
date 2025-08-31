@@ -81,7 +81,7 @@ from utils.api_client import ApiClient
 from utils.serial_controller import SerialReaderThread, SerialWriterThread
 from config.settings import settings
 from config.stylesheet import STYLESHEET
-from screens.home_screen_v1 import HomeScreen
+from screens.home_screen import HomeScreen
 from screens.auth_screen import AuthScreen
 from screens.cart_screen import CartScreen
 from screens.map_screen import MapScreen
@@ -196,7 +196,9 @@ class ShoppingCartApp(QMainWindow):
         self.serial_writer.error_occurred.connect(lambda msg: self.append_serial_output(f"[WRITE ERROR] {msg}\n"))
         self.serial_writer.start()
         # self.home_screen.send_serial_message.connect(self.serial_writer.send)
-
+        # --- Setup Camera Auto Trigger ---
+        self.camera_auto = CameraAuto(camera_callback=self.open_camera_scan_screen, gpio_pin= settings.CAMERA_TRIGGER_PIN, interval=500)
+        
         # Start on login screen initially
         self.show_login_screen() # Always start at login
 

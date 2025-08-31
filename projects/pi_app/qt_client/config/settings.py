@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     API_BASE_URL: str = "http://3.89.133.123:5001"
     SERIAL_PORT: str = "/dev/ttyUSB0"  # Update to your serial port
     SERIAL_BAUDRATE: int = 115200
+    CAMERA_TRIGGER_PIN: int = 17  # GPIO pin to trigger camera
     ANCHORS: list = [  # Add anchor positions to settings
         (0, 630),
         (5000, 5300),

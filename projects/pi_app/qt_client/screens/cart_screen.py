@@ -3,12 +3,12 @@
 from PyQt5.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QGridLayout, QLabel, 
                              QPushButton, QFrame, QLineEdit, QComboBox, QSpacerItem, QBoxLayout,
                              QSizePolicy, QScrollArea)
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import Qt, pyqtSignal, QPropertyAnimation ,  QPoint, QSize
 from widgets.product_widget import ProductWidget
 from PyQt5.QtGui import QIcon
-from PyQt5.QtCore import QSize
-
-
+from PyQt5 import QtCore
+from utils.icon_manager import IconManager
+from widgets.touchscroll_area import TouchScrollArea
 class CartScreen(QWidget):
     """
     A QWidget representing the entire cart screen, including product list and order summary.
@@ -20,8 +20,10 @@ class CartScreen(QWidget):
     def __init__(self, parent=None, currency="VND"):
         super().__init__(parent)
         self.currency = currency
-        # Remove products_in_cart from CartScreen state
+        self.summary_visible = True  # Track summary panel visibility
+        self.is_animating = False   # Track if animation is in progress
         self.init_ui()
+
 
     def init_ui(self):
         # Use a generic QBoxLayout to allow for orientation changes
@@ -31,7 +33,7 @@ class CartScreen(QWidget):
 
         # --- Left Panel: Shopping Cart ---
         self.cart_panel = self._create_cart_panel()
-        self.cart_scroll = QScrollArea()
+        self.cart_scroll = TouchScrollArea()
         self.cart_scroll.setWidgetResizable(True)
         self.cart_scroll.setWidget(self.cart_panel)
         self.main_layout.addWidget(self.cart_scroll, 7)
@@ -42,43 +44,48 @@ class CartScreen(QWidget):
         self.summary_scroll = QScrollArea()
         self.summary_scroll.setWidgetResizable(True)
         self.summary_scroll.setWidget(self.summary_panel)
-        self.main_layout.addWidget(self.summary_scroll, 3)
+        self.main_layout.addWidget(self.summary_scroll, 3)       
+        
+        # --- Overlay bubble button ---
+        self.bubble_toggle_btn = QPushButton(self)
+        self.bubble_toggle_btn.setIcon(IconManager.get("navigation", "arrow_left"))
+        self.bubble_toggle_btn.setFixedSize(48, 48)
+        self.bubble_toggle_btn.setAttribute(Qt.WA_TransparentForMouseEvents, False) 
+        self.bubble_toggle_btn.setFocusPolicy(Qt.NoFocus)
+        self.bubble_toggle_btn.setStyleSheet("""
+            QPushButton {
+                border-radius: 24px;
+                background-color: rgba(0, 0, 0, 80); 
+                color: white;
+            }
+            QPushButton:hover {
+                background-color: rgba(0, 0, 0, 120);
+            }
+        """)
+        self.bubble_toggle_btn.setCursor(Qt.PointingHandCursor)
+        self.bubble_toggle_btn.clicked.connect(self.toggle_summary)
+        self.bubble_toggle_btn.raise_()
+        
         self._add_barcode_input()
+        
     def _create_cart_panel(self):
         """Creates the left panel for the shopping cart items."""
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 10, 10, 10)  # Reduced margins
+        layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
-        # Top row: Continue Shopping button (left), Shopping Cart title (center), item count (right)
+        # --- Top row: item count ---
         top_row = QHBoxLayout()
-        self.continue_shopping_button = QPushButton("← Back to Home")
-        self.continue_shopping_button.setObjectName("link_button")
-        self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
-        self.continue_shopping_button.setMinimumHeight(60)
-        self.continue_shopping_button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.continue_shopping_button.setStyleSheet("font-size: 14px;")
-        top_row.addWidget(self.continue_shopping_button, alignment=Qt.AlignRight)
-
-        # Centered title
-        top_row.addStretch(1)
-        title = QLabel("Shopping Cart")
-        title.setObjectName("title_label")
-        title.setStyleSheet("font-size: 17px; font-weight: bold;")
-        title.setAlignment(Qt.AlignCenter)
-        top_row.addWidget(title, alignment=Qt.AlignVCenter)
-        top_row.addStretch(1)
-
         self.item_count_label = QLabel("0 Items")
         self.item_count_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.item_count_label.setStyleSheet("font-size: 13px;")
         top_row.addWidget(self.item_count_label, alignment=Qt.AlignRight)
         layout.addLayout(top_row)
-        
+
         layout.addSpacing(6)
 
-        # Column titles in a container widget so we can hide/show them
+        # --- Column headers ---
         self.column_headers_widget = QWidget()
         columns_layout = QHBoxLayout(self.column_headers_widget)
         columns_layout.setContentsMargins(0, 0, 0, 0)
@@ -93,21 +100,58 @@ class CartScreen(QWidget):
                 label.setObjectName("header_label")
                 label.setStyleSheet("font-size: 12px; font-weight: bold;")
         layout.addWidget(self.column_headers_widget)
-        
+
         separator = QFrame()
         separator.setFrameShape(QFrame.HLine)
         separator.setObjectName("separator")
         layout.addWidget(separator)
-        
-        # This layout will be populated with ProductWidget instances
+
+        # --- Product list ---
         self.products_layout = QVBoxLayout()
         self.products_layout.setSpacing(8)
         layout.addLayout(self.products_layout)
-        
-        layout.addStretch()
 
+        layout.addStretch()
         return panel
 
+        
+    def _on_animation_finished(self, hide):
+        """Handle animation completion."""
+        if hide:
+            self.summary_scroll.hide()
+        self.summary_visible = not hide
+        self.is_animating = False
+       
+        
+    def toggle_summary(self):
+        """Toggle the order summary panel with slide animation."""
+        if self.is_animating:
+            return  
+
+        self.is_animating = True
+
+        if self.summary_visible:
+            # --- Hide Summary ---
+            start_width = self.summary_scroll.width()
+            end_width = 0
+            hide = True
+            self.bubble_toggle_btn.setIcon(IconManager.get("navigation", "arrow_left"))
+        else:
+            # --- Show Summary ---
+            start_width = 0
+            end_width = 180  
+            hide = False
+            self.summary_scroll.show()
+            self.bubble_toggle_btn.setIcon(IconManager.get("navigation", "arrow_right"))
+
+        self.anim = QPropertyAnimation(self.summary_scroll, b"minimumWidth")
+        self.anim.setDuration(300)
+        self.anim.setStartValue(start_width)
+        self.anim.setEndValue(end_width)
+        self.anim.finished.connect(lambda: self._on_animation_finished(hide))
+        self.anim.start()
+
+         
     def _create_summary_panel(self):
         """Creates the right panel for the order summary."""
         panel = QFrame()
@@ -117,13 +161,19 @@ class CartScreen(QWidget):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
+        # --- Top Row: Title ---
+        top_row = QHBoxLayout()
         title = QLabel("Order Summary")
         title.setObjectName("title_label")
         title.setStyleSheet("font-size: 17px; font-weight: bold;")
-        layout.addWidget(title)
+        top_row.addWidget(title)
+
+        top_row.addStretch()
+
+        layout.addLayout(top_row)
 
         layout.addSpacing(6)
-        
+
         separator = QFrame()
         separator.setFrameShape(QFrame.HLine)
         separator.setObjectName("separator")
@@ -154,7 +204,7 @@ class CartScreen(QWidget):
         self.apply_button.setMinimumHeight(40)
         self.apply_button.setStyleSheet("font-size: 14px;")
         layout.addWidget(self.apply_button)
-        
+
         layout.addSpacing(6)
 
         # Total Cost
@@ -168,17 +218,18 @@ class CartScreen(QWidget):
         self.total_cost_label.setStyleSheet("font-size: 15px; font-weight: bold;")
         total_layout.addWidget(self.total_cost_label)
         layout.addLayout(total_layout)
-        
+
         layout.addStretch()
-        
+
         # Checkout Button
         self.checkout_button = QPushButton("CHECKOUT")
         self.checkout_button.setObjectName("checkout_button")
         self.checkout_button.setMinimumHeight(48)
         self.checkout_button.setStyleSheet("font-size: 16px; min-width: 120px;")
         layout.addWidget(self.checkout_button)
-        
+
         return panel
+
 
     def clear_products_layout(self):
         """Removes all product widgets from the layout."""
@@ -193,26 +244,60 @@ class CartScreen(QWidget):
 
     def _add_barcode_input(self):
         """Add a barcode input field and button for demo/testing."""
-        barcode_layout = QHBoxLayout()
+        barcode_widget = QWidget()
+        barcode_layout = QHBoxLayout(barcode_widget)
+        barcode_layout.setContentsMargins(0, 0, 0, 0)
+        barcode_layout.setSpacing(8)
+
+        # Back to Home button
+        self.continue_shopping_button = QPushButton()
+        self.continue_shopping_button.setIcon(IconManager.get("navigation", "back"))
+        self.continue_shopping_button.setMinimumSize(48, 48)
+        self.continue_shopping_button.setMaximumSize(60, 60)
+        self.continue_shopping_button.setIconSize(QtCore.QSize(24, 24))
+        self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
+        self.continue_shopping_button.setStyleSheet("""
+            border: none;
+            padding: 6px 0;
+        """)
+        barcode_layout.addWidget(self.continue_shopping_button, alignment=Qt.AlignLeft)
+
+        # Barcode input
         self.barcode_input = QLineEdit()
         self.barcode_input.setPlaceholderText("Scan or enter barcode")
-        barcode_layout.addWidget(self.barcode_input)
+        self.barcode_input.setMinimumHeight(36)
+        self.barcode_input.setMaximumWidth(180)  
+        barcode_layout.addWidget(self.barcode_input, alignment=Qt.AlignVCenter)
+
+        # Spacer
+        barcode_layout.addStretch(1)
+
+        # Add by Barcode 
         scan_btn = QPushButton("Add by Barcode")
+        scan_btn.setMinimumHeight(36)
+        scan_btn.setStyleSheet("padding: 6px 16px; font-size: 14px;")
         scan_btn.clicked.connect(lambda: self.barcode_added.emit(self.barcode_input.text()))
-        barcode_layout.addWidget(scan_btn)
-        camera_btn = QPushButton()
-        camera_btn.setText("Scan with Camera")
+        barcode_layout.addWidget(scan_btn, alignment=Qt.AlignCenter)
+
+        # Spacer 
+        barcode_layout.addStretch(1)
+
+        # Scan with Camera 
+        camera_btn = QPushButton("Scan with Camera")
         camera_btn.setObjectName("camera_scan_button")
-        camera_btn.setStyleSheet("font-size: 16px; padding: 6px 18px; border-radius: 8px; background: #eaf6ff; border: 1.5px solid #7bb1e0;")
-        barcode_layout.addWidget(camera_btn)
+        camera_btn.setMinimumHeight(36)
+        camera_btn.setStyleSheet(
+            "font-size: 14px; padding: 6px 12px; border-radius: 6px; "
+            "background: #eaf6ff; border: 1.5px solid #7bb1e0;"
+        )
+        barcode_layout.addWidget(camera_btn, alignment=Qt.AlignRight)
         self.camera_btn = camera_btn
-        # Insert at the top of the cart panel
+
         cart_panel_layout = self.cart_panel.layout()
-        cart_panel_layout.insertLayout(1, barcode_layout)
+        cart_panel_layout.insertWidget(1, barcode_widget)
 
     def showEvent(self, event):
         super().showEvent(event)
-
 
     def set_cart_products(self, products):
         """Set the products in the cart and update the UI."""
@@ -269,12 +354,11 @@ class CartScreen(QWidget):
 
     def set_continue_shopping_callback(self, callback):
         """Set a callback function for the continue shopping button."""
-        
         self.continue_shopping_button.clicked.connect(callback)
-
+        
     def resizeEvent(self, event):
-        """Responds to window resize events to adjust the layout."""
         super().resizeEvent(event)
+        # Responsive layout
         breakpoint = 750
         is_narrow = self.width() < breakpoint
         current_direction = self.main_layout.direction()
@@ -285,7 +369,7 @@ class CartScreen(QWidget):
             self.main_layout.setStretch(1, 1)
             self.column_headers_widget.hide()
             self.summary_panel.setMinimumWidth(0)
-            self.cart_scroll.setMaximumHeight(320)  # Limit cart height in vertical mode
+            self.cart_scroll.setMaximumHeight(320)
             self.summary_panel.layout().setSpacing(12)
         elif not is_narrow and current_direction != QBoxLayout.LeftToRight:
             self.main_layout.setDirection(QBoxLayout.LeftToRight)
@@ -295,3 +379,14 @@ class CartScreen(QWidget):
             self.summary_panel.setMinimumWidth(180)
             self.cart_scroll.setMaximumHeight(16777215)
             self.summary_panel.layout().setSpacing(8)
+        # Position bubble button (bottom-left corner, margin 12px)
+        margin = 12
+        btn_w = self.bubble_toggle_btn.width()
+        btn_h = self.bubble_toggle_btn.height()
+        x = margin
+        y = self.height() - btn_h - margin
+        self.bubble_toggle_btn.move(x, y)
+
+
+
+
