@@ -13,7 +13,7 @@ def _has_qt_virtual_keyboard() -> bool:
         return True
     return False
 
-from widgets.keyboard1 import get_keyboard,_AlphaNeumericVirtualKeyboard
+from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
 OldQLineEdit=QLineEdit
 class VirtualKeyboardLineEdit(OldQLineEdit):
     def __init__(self, *args, **kwargs):
