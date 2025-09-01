@@ -78,7 +78,7 @@ import logging
 
 from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QStackedWidget, QWidget, QVBoxLayout, QPushButton, QMessageBox, QInputDialog, QDialog, QSizePolicy, QHBoxLayout, QProgressBar
 from PyQt5.QtCore import pyqtSlot, Qt, QTimer
-from utils.camera_auto import CameraAuto
+
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
 from utils.serial_controller import SerialReaderThread, SerialWriterThread
@@ -96,74 +96,87 @@ class ShoppingCartApp(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.api_client = ApiClient(base_url="http://3.89.133.123:5001", parent=self)
-        # --- Data Model ---
-        # This will be populated from the backend API
-        self.products_in_cart = []
-        # Initialize API worker and thread
-        self.api_thread = QThread()
-        self.api_worker = ApiWorker(self.api_client)
-        self.api_worker.moveToThread(self.api_thread)
+        steps = [
+            "Init API client",
+            "Setup UI",
+            "Create Home Screen",
+            "Create Cart Screen",
+            "Create Auth Screen",
+            "Create Map Screen",
+            "Fetch products",
+            "Connect signals",
+            "Setup serial threads",
+            "Finalize"
+        ]
+        total = len(steps)
 
-        # Connect API worker signals to existing slots
-        self.api_worker.products_fetched.connect(self.on_products_fetched)
-        self.api_worker.barcode_fetched.connect(self.on_barcode_fetched)
-        self.api_worker.checkout_completed.connect(self.on_checkout_completed)
-        self.api_worker.login_success.connect(self.on_login_success)
-        self.api_worker.login_failure.connect(self.on_login_failure)
-        self.api_worker.logout_success.connect(self.on_logout_success)
-        self.api_worker.api_error.connect(self.on_api_error)
-        self.api_worker.token_refresh_needed.connect(self.on_token_refresh_needed)
-        self.api_worker.tokens_set.connect(self.on_tokens_set)
+        def print_progress(step_idx, step_name):
+            percent = int((step_idx / total) * 100)
+            bar_length = 40
+            filled = int(bar_length * percent // 100)
+            bar = "#" * filled + "-" * (bar_length - filled)
+            sys.stdout.write(f"\rInit progress: [{bar}] {percent}% - {step_name}")
+            sys.stdout.flush()
+            time.sleep(0.05)  
 
-        # Start the API thread
-        self.api_thread.start()
+        # 1. Init API client
+        print_progress(1, steps[0])
+        self.api_client = ApiClient(base_url=settings.API_AWS_BASE_URL, parent=self)
         
-        
-        # --- UI Setup ---
+
+        # 2. Setup UI
+        print_progress(2, steps[1])
         self.setWindowTitle("Smart Cart")
         screen = QtWidgets.QApplication.primaryScreen()
         screen_geom = screen.availableGeometry()
-        self.setGeometry(screen_geom.height()//50, 0, screen_geom.width(), screen_geom.height()//10) # Adjusted height slightly for potential home screen content
-        self.setMinimumSize(400, 300)  # Ensure window is resizable
-
-        # Create a container widget and layout for headline + stacked widget
+        self.setGeometry(screen_geom.height()//50, 0, screen_geom.width(), screen_geom.height()//10)
+        self.setMinimumSize(400, 300)
         container = QWidget()
         layout = QVBoxLayout(container)
         pad = screen_geom.height()//50
         layout.setContentsMargins(pad, pad, pad, pad)
         layout.setSpacing(0)
-
         self.headline_label = QLabel("Smart Cart By Nova")
         self.headline_label.setAlignment(Qt.AlignCenter)
         self.headline_label.setStyleSheet("font-size: 20px; font-weight: bold; padding: 14px; background: #f5f5f5;")
         layout.addWidget(self.headline_label)
-
         self.stacked_widget = QStackedWidget()
         layout.addWidget(self.stacked_widget)
-
         self.setCentralWidget(container)
+        
 
-        # Create Home Screen Page FIRST, as it contains the serial output widget
+        # 3. Create Home Screen
+        print_progress(3, steps[2])
         self.home_screen = HomeScreen()
         self.stacked_widget.addWidget(self.home_screen)
         
-        # Create Cart Screen Page
+
+        # 4. Create Cart Screen
+        print_progress(4, steps[3])
         self.cart_screen_page = CartScreen()
         self.stacked_widget.addWidget(self.cart_screen_page)
+        
 
-        # Create Authentication Screen (handles card, email/pass, register)
+        # 5. Create Auth Screen
+        print_progress(5, steps[4])
         self.auth_screen = AuthScreen(parent=self)
         self.stacked_widget.addWidget(self.auth_screen)
+        
 
-        # Create Map Screen (for product search on map)
-        self.map_screen = MapScreen(api_base_url=settings.API_BASE_URL, return_home_callback=lambda : self.stacked_widget.setCurrentWidget(self.home_screen))
+        # 6. Create Map Screen
+        print_progress(6, steps[5])
+        self.map_screen = MapScreen(api_base_url=settings.API_AWS_BASE_URL,
+                                    return_home_callback=lambda : self.stacked_widget.setCurrentWidget(self.home_screen))
         self.stacked_widget.addWidget(self.map_screen)
+        
 
-        # Fetch data after UI elements are initialized
-        self.fetch_products_from_api()
+        # 7. Fetch data
+        print_progress(7, steps[6])
+        self.products_in_cart = []
 
-        # --- Connect Signals to Slots (Event Handling) ---
+        # 8. Connect signals
+        print_progress(8, steps[7])
+        self.cart_screen_page.set_cart_products([])
         self.cart_screen_page.set_continue_shopping_callback(self.show_home_screen)
         self.home_screen.set_map_button_callback(self.show_map_screen)
         self.home_screen.set_view_cart_callback(lambda: self.show_cart_screen(self.products_in_cart))
@@ -174,8 +187,6 @@ class ShoppingCartApp(QMainWindow):
         self.cart_screen_page.barcode_added.connect(self.handle_barcode_scanned)
         self.cart_screen_page.set_camera_scan_callback(self.open_camera_scan_screen)
 
-        # --- ApiClient Signal Handlers ---
-        # Connect all relevant ApiClient signals to ShoppingCartApp slots for robust error handling and feedback
         self.api_client.login_success.connect(self.on_login_success)
         self.api_client.login_failure.connect(self.on_login_failure)
         self.api_client.logout_success.connect(self.on_logout_success)
@@ -183,30 +194,25 @@ class ShoppingCartApp(QMainWindow):
         self.api_client.token_refresh_needed.connect(self.on_token_refresh_needed)
         self.api_client.tokens_set.connect(self.on_tokens_set)
 
-        # Connect AuthScreen signals to main window slots
         self.auth_screen.login_success.connect(self.on_login_success)
         self.auth_screen.login_failure.connect(self.on_login_failure)
         self.auth_screen.logout_success.connect(self.on_logout_success)
         self.auth_screen.api_error.connect(self.on_api_error)
         self.auth_screen.token_refresh_needed.connect(self.on_token_refresh_needed)
-
         self.auth_screen.card_login_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('card', *args, **kwargs))
         self.auth_screen.email_login_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('email', *args, **kwargs))
         self.auth_screen.guest_login_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('guest', *args, **kwargs))
         self.auth_screen.register_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('register', *args, **kwargs))
+        
 
-        # Connect the new tokens_set signal from ApiClient
-        self.api_client.tokens_set.connect(self.on_tokens_set)
-
-        # We will connect product widget signals when they are created
-
-        # --- Setup and Start Serial Threads ---
+        # 9. Setup serial threads
+        print_progress(9, steps[8])
         self.serial_thread = SerialReaderThread(
             port=settings.SERIAL_PORT,
             baudrate=settings.SERIAL_BAUDRATE
         )
         self.serial_thread.new_data_received.connect(self.append_serial_output)
-        self.serial_thread.error_occurred.connect(self.append_serial_output) # Also display errors
+        self.serial_thread.error_occurred.connect(self.append_serial_output)
         self.serial_thread.finished_signal.connect(self.on_serial_thread_finished)
         self.serial_thread.start()
 
@@ -217,15 +223,14 @@ class ShoppingCartApp(QMainWindow):
         self.serial_writer.write_success.connect(lambda msg: self.append_serial_output(f"[WRITE SUCCESS] {msg}\n"))
         self.serial_writer.error_occurred.connect(lambda msg: self.append_serial_output(f"[WRITE ERROR] {msg}\n"))
         self.serial_writer.start()
-        # self.home_screen.send_serial_message.connect(self.serial_writer.send)
-        # --- Setup Camera Auto Trigger ---
-        self.camera_auto = CameraAuto(camera_callback=self.open_camera_scan_screen, gpio_pin= settings.CAMERA_TRIGGER_PIN, interval=500)
         
-        # Start on login screen initially
-        self.show_login_screen() # Always start at login
 
-        # Remove the demo map_btn and container (no longer needed)
-        self.showFullScreen()  # Automatically start in full screen mode
+        # 10. Finalize
+        print_progress(10, steps[9])
+        self.show_login_screen()
+        self.showFullScreen()
+        
+        print("\nInitialization completed successfully.")
 
     def _on_login_button_clicked(self):
         """Handles the click on the Login/Register button on the home screen."""
@@ -269,7 +274,7 @@ class ShoppingCartApp(QMainWindow):
         self.hide_loading_screen()
         self.append_serial_output(f"{message} Identity: {identity}, Role: {role}.\n")
         self.auth_screen.clear_inputs()
-        self.fetch_products_from_api()  # Refresh products after login
+        QTimer.singleShot(100, self.fetch_products_from_api) # Refresh products after login
         self.show_home_screen()
 
     @pyqtSlot(str)
@@ -329,14 +334,26 @@ class ShoppingCartApp(QMainWindow):
             ):
                 response = self.api_client.get("/api/products")
                 products = response.json()
-                # Fill the cart with one of each product
-                self.products_in_cart = [dict(p, quantity=1) for p in products]
-                print(self.products_in_cart)
-                print("Successfully fetched products from API and filled cart.")
+
+                total = len(products)
+                self.products_in_cart = []
+
+                for i, p in enumerate(products, start=1):
+                    time.sleep(0.05)
+                    self.products_in_cart.append(dict(p, quantity=1))
+
+                    percent = int((i / total) * 100)
+                    bar_length = 50
+                    filled_length = int(bar_length * percent // 100)
+                    bar = "#" * filled_length + "-" * (bar_length - filled_length)
+
+                    sys.stdout.write(f"\rFetching products: [{bar}] {percent}%")
+                    sys.stdout.flush()                    
+                print("\nSuccessfully fetched products from API and filled cart.")
         except Exception as e:
-            # Show error, but continue with empty/offline data
             print(f"Error fetching products from API: {e}. Using offline data.")
             self.products_in_cart = []
+
         self.cart_screen_page.set_cart_products(self.products_in_cart)
 
     def populate_cart(self):
@@ -437,7 +454,7 @@ class ShoppingCartApp(QMainWindow):
         self.setWindowTitle("Home - Shopping Application")
 
     def show_map_screen(self):
-        self.map_screen.set_api_base_url(settings.API_BASE_URL)        
+        self.map_screen.set_api_base_url(settings.API_AWS_BASE_URL)        
         try:
             self.stacked_widget.setCurrentWidget(self.map_screen)
         except Exception as e:
