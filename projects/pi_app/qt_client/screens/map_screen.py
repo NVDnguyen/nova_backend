@@ -20,6 +20,7 @@ import requests
 from utils.serial_reader import UWBSerialReader
 import time
 import io 
+from config.settings import Settings
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -230,7 +231,7 @@ class MapScreen(QWidget):
     def start_tracking(self):
         """tracking mode"""
         if self.uwb_reader is None:
-            self.uwb_reader = UWBSerialReader(port='/dev/ttyACM0', baudrate=115200)
+            self.uwb_reader = UWBSerialReader(port=Settings.UWB_PORT, baudrate=115200)
         
         if not self.uwb_reader.start_reading():
             QMessageBox.warning(self, "Connection Error", "Could not connect to UWB device.")

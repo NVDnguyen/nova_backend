@@ -7,7 +7,8 @@ from dotenv import load_dotenv
 class Settings(BaseSettings):
     API_BASE_URL: str = os.getenv("API_BASE_URL", "http://100.98.21.19:5000")
     WEBCAM_PORT: str = "/dev/video0"  # Update to your webcam device
-    SERIAL_PORT: str = "/dev/ttyUSB0"  # Update to your serial port
+    UWB_PORT: str = "/dev/ttyACM0"  #  UWB device
+    SERIAL_PORT: str = "/dev/ttyUSB0"  # xG26 port
     SERIAL_BAUDRATE: int = 115200
     CAMERA_TRIGGER_PIN: int = 23  # GPIO pin to trigger camera
     CAMERA_INTERVAL_MS: int = 500  # Interval to check GPIO pin
