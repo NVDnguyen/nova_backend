@@ -5,12 +5,7 @@ import RPi.GPIO as GPIO
 from PyQt5.QtCore import QTimer
 
 class CameraAuto:
-    def __init__(self, camera_callback, gpio_pin=17, interval=500):
-        """
-        camera_callback: hàm để bật camera (giống như button click)
-        gpio_pin: chân GPIO để đọc tín hiệu HIGH/LOW
-        interval: thời gian check lại (ms)
-        """
+    def __init__(self, camera_callback, gpio_pin=23, interval=500):
         self.camera_callback = camera_callback
         self.gpio_pin = gpio_pin
 
@@ -22,8 +17,23 @@ class CameraAuto:
         self.timer = QTimer()
         self.timer.timeout.connect(self.check_gpio)
         self.timer.start(interval)  
-
+        
+    def is_gpio_high(self) -> bool:
+        return GPIO.input(self.gpio_pin) == GPIO.LOW
+    
     def check_gpio(self):
-        if GPIO.input(self.gpio_pin) == GPIO.HIGH:
+        if self.is_gpio_high():
             print("GPIO HIGH -> Turn on camera")
             self.camera_callback() 
+
+
+def camera_action():
+    print("📸 Camera callback executed!")
+    
+if __name__ == "__main__":
+    import sys
+    from PyQt5.QtWidgets import QApplication
+
+    app = QApplication(sys.argv)
+    camera_auto = CameraAuto(camera_callback=camera_action, gpio_pin=23, interval=500)
+    sys.exit(app.exec_())

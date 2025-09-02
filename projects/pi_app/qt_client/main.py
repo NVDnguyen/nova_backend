@@ -121,7 +121,7 @@ class ShoppingCartApp(QMainWindow):
 
         # 1. Init API client
         print_progress(1, steps[0])
-        self.api_client = ApiClient(base_url=settings.API_AWS_BASE_URL, parent=self)
+        self.api_client = ApiClient(base_url=settings.API_BASE_URL, parent=self)
         
 
         # 2. Setup UI
@@ -165,7 +165,7 @@ class ShoppingCartApp(QMainWindow):
 
         # 6. Create Map Screen
         print_progress(6, steps[5])
-        self.map_screen = MapScreen(api_base_url=settings.API_AWS_BASE_URL,
+        self.map_screen = MapScreen(api_base_url=settings.API_BASE_URL,
                                     return_home_callback=lambda : self.stacked_widget.setCurrentWidget(self.home_screen))
         self.stacked_widget.addWidget(self.map_screen)
         
@@ -222,11 +222,15 @@ class ShoppingCartApp(QMainWindow):
         )
         self.serial_writer.write_success.connect(lambda msg: self.append_serial_output(f"[WRITE SUCCESS] {msg}\n"))
         self.serial_writer.error_occurred.connect(lambda msg: self.append_serial_output(f"[WRITE ERROR] {msg}\n"))
-        self.serial_writer.start()
+        self.serial_writer.start()      
+        
         
 
+        
         # 10. Finalize
         print_progress(10, steps[9])
+        from utils import webcam_auto
+        webcam_auto.set_webcam_focus(device=settings.WEBCAM_PORT, focus_value=200)
         self.show_login_screen()
         self.showFullScreen()
         
@@ -454,7 +458,7 @@ class ShoppingCartApp(QMainWindow):
         self.setWindowTitle("Home - Shopping Application")
 
     def show_map_screen(self):
-        self.map_screen.set_api_base_url(settings.API_AWS_BASE_URL)        
+        self.map_screen.set_api_base_url(settings.API_BASE_URL)        
         try:
             self.stacked_widget.setCurrentWidget(self.map_screen)
         except Exception as e:
@@ -462,6 +466,9 @@ class ShoppingCartApp(QMainWindow):
             print(traceback.format_exc())
 
     def open_camera_scan_screen(self):
+        if hasattr(self, "camera_screen") and self.camera_screen is not None:
+            if self.stacked_widget.currentWidget() == self.camera_screen:
+                return
         self._previous_screen = self.stacked_widget.currentWidget()
         self.camera_screen = CameraScanScreen(self)
         self.camera_screen.barcode_scanned.connect(self.handle_barcode_scanned)

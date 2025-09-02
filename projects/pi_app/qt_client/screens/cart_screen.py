@@ -10,6 +10,8 @@ from PyQt5 import QtCore
 from utils.icon_manager import IconManager
 from widgets.touchscroll_area import TouchScrollArea
 from PyQt5.QtCore import QTimer
+from utils.camera_auto import CameraAuto
+from config.settings import settings
 class CartScreen(QWidget):
     """
     A QWidget representing the entire cart screen, including product list and order summary.
@@ -23,9 +25,9 @@ class CartScreen(QWidget):
         self.currency = currency
         self.summary_visible = True  # Track summary panel visibility
         self.is_animating = False   # Track if animation is in progress
-        self.init_ui()
-
-
+        self.init_ui()    
+        self.camera_auto = None      
+    
     def init_ui(self):
         self.main_layout = QBoxLayout(QBoxLayout.LeftToRight, self)
         self.main_layout.setContentsMargins(8, 8, 8, 8)
@@ -330,7 +332,9 @@ class CartScreen(QWidget):
             if not debounce_timer.isActive():
                 debounce_timer.start()
                 callback()
-        self.camera_btn.clicked.connect(debounced_continue)        
+        self.camera_btn.clicked.connect(debounced_continue)
+        self.camera_auto = CameraAuto(camera_callback=debounced_continue,gpio_pin=settings.CAMERA_TRIGGER_PIN, interval=settings.CAMERA_INTERVAL_MS)
+        
 
     def showEvent(self, event):
         super().showEvent(event)

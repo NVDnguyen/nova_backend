@@ -235,14 +235,15 @@ def check_for_updates():
     logging.info(f"New update available: {latest_tag} (current: {current_tag})")
     return True, current_tag
 
-def pull_updates():
+def pull_updates():      
     """Forcefully sync with the latest remote tag using checkout and reset"""
     logging.info("Fetching and resetting to the latest remote tag...")
     latest_tag = get_latest_remote_tag()
     if not latest_tag:
         logging.error("No latest tag found, cannot sync with remote")
         return False, "No latest tag found"
-
+    # For testing purposes, we can skip actual git operations
+    retun False, "Testing mode"
     commands = [
         "git fetch origin --tags",
         f"git checkout {latest_tag}",
