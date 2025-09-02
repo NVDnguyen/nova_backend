@@ -13,9 +13,8 @@ class RealUart(BaseUart):
     """Real UART implementation using pyserial."""
     
     def __init__(self, port: str, baudrate: int = 115200, timeout: float = 1.0):
-        super().__init__()
-        self.port = port
-        self.baudrate = baudrate
+        super().__init__(port,baudrate)
+
         self.timeout = timeout
         self._serial_connection: Optional[serial.Serial] = None
     

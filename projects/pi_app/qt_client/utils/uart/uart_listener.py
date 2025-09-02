@@ -195,13 +195,13 @@ class UARTListener(QThread):
         import serial
         import time
         
-        self.logger.info(f"UART Listener connecting to {self.port} at {self.baudrate} baud")
+        self.logger.info(f"UART Listener connecting to {self.uart.port} at {self.uart.baudrate} baud")
         
         while self._is_running():
             try:
-                with serial.Serial(self.port, self.baudrate, timeout=1) as ser:
+                with serial.Serial(self.uart.port, self.uart.baudrate, timeout=1) as ser:
                     self.connectionStatusChanged.emit(True)
-                    self.logger.info(f"Connected to UART port {self.port}")
+                    self.logger.info(f"Connected to UART port {self.uart.port}")
                     
                     while self._is_running():
                         try:
@@ -336,8 +336,8 @@ class UARTWriter:
     """
     
     def __init__(self, port: str = None, baudrate: int = 9600):
-        self.port = port
-        self.baudrate = baudrate
+        self.uart.port = port
+        self.uart.baudrate = baudrate
         self.logger = logging.getLogger(__name__)
         self._mock_mode = port is None or port == "mock"
     
@@ -349,7 +349,7 @@ class UARTWriter:
         
         try:
             import serial
-            with serial.Serial(self.port, self.baudrate, timeout=1) as ser:
+            with serial.Serial(self.uart.port, self.uart.baudrate, timeout=1) as ser:
                 ser.write(command.encode('utf-8'))
                 ser.write(b'\n')  # Add newline
                 self.logger.debug(f"Sent UART command: {command}")

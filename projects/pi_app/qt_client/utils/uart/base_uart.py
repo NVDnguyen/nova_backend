@@ -11,10 +11,11 @@ from typing import Dict, Any, Optional
 class BaseUart(ABC):
     """Abstract base class for UART implementations."""
     
-    def __init__(self):
+    def __init__(self,port,baudrate):
         self.logger = logging.getLogger(self.__class__.__name__)
         self._is_open = False
-    
+        self.port = str(port)
+        self.baudrate = int(baudrate)
     @property
     def is_open(self) -> bool:
         """Check if UART connection is open."""

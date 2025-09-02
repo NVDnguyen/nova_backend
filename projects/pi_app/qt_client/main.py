@@ -91,9 +91,9 @@ from PyQt5.QtCore import pyqtSlot, Qt, QTimer
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
 from utils.serial_controller import SerialReaderThread, SerialWriterThread
-from utils.uart_factory import UartFactory
-from utils.uart_listener import UARTListener
-from utils.mock_uart import MockUARTQObject
+from utils.uart.uart_factory import UartFactory
+from utils.uart.uart_listener import UARTListener
+from utils.uart.mock_uart import MockUARTQObject
 from config.settings import settings
 from config.stylesheet import STYLESHEET
 from screens.home_screen import HomeScreen

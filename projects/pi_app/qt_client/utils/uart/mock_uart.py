@@ -12,10 +12,10 @@ class MockUart(BaseUart):
     """Mock UART implementation for testing and simulation."""
     
     def __init__(self):
-        super().__init__()
+        super().__init__("/dev/tty",115200)
         self._data_buffer: List[bytes] = []
         self._event_queue: List[Dict[str, Any]] = []
-    
+
     def open(self) -> None:
         """Open mock UART connection."""
         if self._is_open:
