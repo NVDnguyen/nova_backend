@@ -96,7 +96,7 @@ from utils.uart.uart_listener import UARTListener
 from utils.uart.mock_uart import MockUARTQObject
 from config.settings import settings
 from config.stylesheet import STYLESHEET
-from screens.home_screen import HomeScreen
+from screens.home_screen_v1 import HomeScreen
 from screens.auth_screen import AuthScreen
 from screens.cart_screen import CartScreen
 from screens.map_screen import MapScreen
@@ -105,14 +105,14 @@ from screens.quantity_dialog import QuantityDialog
 from widgets.toast_widget import ToastManager, show_info_toast, show_success_toast, show_warning_toast, show_error_toast
 from utils.event_controller import EventController
 from utils.cart_service import CartService, MockCartService
+from screens.splash_screen import SplashScreen
 from widgets.product_widget import ProductWidget
 
 class ShoppingCartApp(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.api_client = ApiClient(base_url=settings.API_BASE_URL, parent=self)
-
+        self.api_client = ApiClient(base_url="http://3.89.133.123:5001", parent=self)
         # --- Data Model ---
         # This will be populated from the backend API
         self.products_in_cart = []
@@ -133,7 +133,7 @@ class ShoppingCartApp(QMainWindow):
 
         self.headline_label = QLabel("Smart Cart By Nova")
         self.headline_label.setAlignment(Qt.AlignCenter)
-        self.headline_label.setStyleSheet("font-size: 32px; font-weight: bold; padding: 16px; background: #f5f5f5;")
+        self.headline_label.setStyleSheet("font-size: 20px; font-weight: bold; padding: 14px; background: #f5f5f5;")
         layout.addWidget(self.headline_label)
 
         self.stacked_widget = QStackedWidget()
@@ -254,7 +254,7 @@ class ShoppingCartApp(QMainWindow):
         self.serial_writer.write_success.connect(lambda msg: self.append_serial_output(f"[WRITE SUCCESS] {msg}\n"))
         self.serial_writer.error_occurred.connect(lambda msg: self.append_serial_output(f"[WRITE ERROR] {msg}\n"))
         self.serial_writer.start()
-        self.home_screen.send_serial_message.connect(self.serial_writer.send)
+        # self.home_screen.send_serial_message.connect(self.serial_writer.send)
 
         # Start on login screen initially
         self.show_login_screen() # Always start at login
@@ -461,17 +461,18 @@ class ShoppingCartApp(QMainWindow):
         self.qr_dialog.exec_() # Show as modal dialog
 
     def show_cart_screen(self, products):
+        print("Switching to cart screen.")
         self.cart_screen_page.set_cart_products(products)
         self.stacked_widget.setCurrentWidget(self.cart_screen_page)
         self.setWindowTitle("Your Cart - Shopping Application")
 
     def show_home_screen(self):
+        print("Switching to home screen.")
         self.stacked_widget.setCurrentWidget(self.home_screen)
         self.setWindowTitle("Home - Shopping Application")
 
     def show_map_screen(self):
-        self.map_screen.set_api_base_url(settings.API_BASE_URL)
-        
+        self.map_screen.set_api_base_url(settings.API_BASE_URL)        
         try:
             self.stacked_widget.setCurrentWidget(self.map_screen)
         except Exception as e:

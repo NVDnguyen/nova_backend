@@ -54,7 +54,7 @@ class CartScreen(QWidget):
         self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
         self.continue_shopping_button.setMinimumHeight(60)
         self.continue_shopping_button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.continue_shopping_button.setStyleSheet("font-size: 14px;")
+        self.continue_shopping_button.setStyleSheet("font-size: 20px;")
         top_row.addWidget(self.continue_shopping_button, alignment=Qt.AlignLeft)
 
         # Centered title
@@ -264,6 +264,7 @@ class CartScreen(QWidget):
 
     def set_continue_shopping_callback(self, callback):
         """Set a callback function for the continue shopping button."""
+        
         self.continue_shopping_button.clicked.connect(callback)
 
     def resizeEvent(self, event):

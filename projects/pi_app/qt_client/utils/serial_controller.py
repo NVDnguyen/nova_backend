@@ -120,9 +120,15 @@ class SILABSUARTReader:
     def calculate_crc16(self, data):
         """Calculate CRC16 for the given data."""
         crc = 0xFFFF
+        polynomial = 0xA001  # Đa thức phản chiếu của 0x8005
+
         for byte in data:
-            crc = self._CRC16_TABLE[(byte ^ crc) & 0x0F] ^ (crc >> 4)
-            crc = self._CRC16_TABLE[((byte >> 4) ^ crc) & 0x0F] ^ (crc >> 4)
+            crc ^= byte
+            for _ in range(8):
+                if crc & 0x0001:  # Nếu bit cuối cùng là 1
+                    crc = (crc >> 1) ^ polynomial
+                else:
+                    crc >>= 1
         return crc
 
     def open_serial(self):
@@ -151,7 +157,10 @@ class SILABSUARTReader:
         """Process a valid packet."""
         if len(payload) == self._DATA_SIZE:
             state, weight = struct.unpack('<Bf', bytes(payload))
+            #print(f"Received valid packet: state={state}, weight={weight}")
             print(f"Received valid packet: state={state}, weight={weight}")
+            
+            self.rx_state = self._RX_STATE_WAIT_HEADER
             return {'state': state, 'weight': weight}
         else:
             print(f"Unexpected payload length: {len(payload)}")
@@ -215,20 +224,26 @@ class SerialReaderThread(QThread):
         self.serial = SILABSUARTReader(self.port, self.baudrate)
         self._is_running = True
 
+    
     def run(self):
         try:
             self.serial.open_serial()
+            self.new_data_received.emit("Cổng serial mở thành công")
             
             while self._is_running:
                 try:
-                    line = self.serial.read_uart()
-                    if line:
-                        self.new_data_received.emit(line)
+                    # LOG data 
+                    data = self.serial.read_uart()
+                    if data:
+                        self.new_data_received.emit(str(data))
+                    time.sleep(0.01)  # Trì hoãn nhỏ để tránh sử dụng CPU quá mức
                 except Exception as e:
                     self.error_occurred.emit(str(e))
+                    time.sleep(1)  # Đợi trước khi thử lại sau khi gặp lỗi
         except Exception as e:
-            self.error_occurred.emit(f"Serial init error: {e}")
+            self.error_occurred.emit(f"Lỗi khởi tạo Serial: {e}")
         finally:
+            self.serial.close_serial()
             self.finished_signal.emit()
 
     def stop(self):
