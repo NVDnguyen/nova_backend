@@ -10,6 +10,18 @@ def _has_qt_virtual_keyboard() -> bool:
     if sys.platform == "darwin":
         return True
     return False
+import os
+import sys
+from PyQt5.QtWidgets import QLineEdit, QApplication, QMainWindow
+from PyQt5.QtCore import Qt, QProcess, QProcessEnvironment, QEvent, QTimer
+from PyQt5.QtGui import QGuiApplication
+os.environ["QT_IM_MODULE"] = "qtvirtualkeyboard"
+def _has_qt_virtual_keyboard() -> bool:
+    if os.environ.get("QT_IM_MODULE", "").lower() == "qtvirtualkeyboard":
+        return True
+    if sys.platform == "darwin":
+        return True
+    return False
 
 from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
 OldQLineEdit=QLineEdit
@@ -79,6 +91,9 @@ from PyQt5.QtCore import pyqtSlot, Qt, QTimer
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
 from utils.serial_controller import SerialReaderThread, SerialWriterThread
+from utils.uart.uart_factory import UartFactory
+from utils.uart.uart_listener import UARTListener
+from utils.uart.mock_uart import MockUARTQObject
 from config.settings import settings
 from config.stylesheet import STYLESHEET
 from screens.home_screen_v1 import HomeScreen
@@ -86,6 +101,10 @@ from screens.auth_screen import AuthScreen
 from screens.cart_screen import CartScreen
 from screens.map_screen import MapScreen
 from screens.camera_scan_screen import CameraScanScreen
+from screens.quantity_dialog import QuantityDialog
+from widgets.toast_widget import ToastManager, show_info_toast, show_success_toast, show_warning_toast, show_error_toast
+from utils.event_controller import EventController
+from utils.cart_service import CartService, MockCartService
 from screens.splash_screen import SplashScreen
 from widgets.product_widget import ProductWidget
 
@@ -138,6 +157,46 @@ class ShoppingCartApp(QMainWindow):
         self.map_screen = MapScreen(api_base_url=settings.API_BASE_URL, return_home_callback=lambda : self.stacked_widget.setCurrentWidget(self.home_screen))
         self.stacked_widget.addWidget(self.map_screen)
 
+        # Create Camera Scan Screen
+        self.camera_scan_screen = CameraScanScreen()
+        self.stacked_widget.addWidget(self.camera_scan_screen)
+
+        # Initialize Toast Manager
+        self.toast_manager = ToastManager(self)
+
+        # Initialize UART Event Controller
+        self.event_controller = EventController(self.api_client)
+        self.event_controller.openScanScreen.connect(self._open_scan_screen)
+        self.event_controller.quantityRequested.connect(self._open_quantity_dialog)
+        self.event_controller.navigateToCart.connect(self._navigate_to_cart)
+        self.event_controller.showToast.connect(lambda msg: show_info_toast(self, msg))
+        self.event_controller.showErrorDialog.connect(self._show_error_dialog)
+
+        # Initialize UART system based on mode
+        self.uart_instance = UartFactory.create_uart()
+        self.uart_listener = UARTListener(self.uart_instance)
+        self.uart_listener.uartEventReceived.connect(self.event_controller.on_uart_event)
+        self.uart_listener.connectionStatusChanged.connect(self._on_uart_connection_changed)
+        self.uart_listener.errorOccurred.connect(lambda error: show_error_toast(self, f"UART Error: {error}"))
+        
+        # For dev mode, also create a separate mock UART for UI simulation
+        if settings.MODE == "dev":
+            self.mock_uart_ui = MockUARTQObject(self)
+            self.mock_uart_ui.uartEventReceived.connect(self.event_controller.on_uart_event)
+        
+        # Start UART listener
+        self.uart_listener.start()
+
+        # Connect Camera Scan Screen signals
+        self.camera_scan_screen.barcode_scanned.connect(self.event_controller.on_barcode_scanned)
+        self.camera_scan_screen.scan_failed.connect(self.event_controller.on_scan_failed)
+        self.camera_scan_screen.back_requested.connect(self._on_scan_back_requested)
+        self.camera_scan_screen.manual_entry_requested.connect(self._on_manual_entry_requested)
+
+        # Connect Home Screen UART simulation button (only in dev mode)
+        if settings.MODE == "dev":
+            self.home_screen.uart_simulate_button.clicked.connect(self._show_uart_simulation_menu)
+
         # Fetch data after UI elements are initialized
         self.fetch_products_from_api()
 
@@ -149,7 +208,7 @@ class ShoppingCartApp(QMainWindow):
         self.cart_screen_page.set_checkout_callback(self.handle_checkout_initiation)
         self.cart_screen_page.quantity_changed.connect(self.handle_quantity_changed)
         self.cart_screen_page.product_removed.connect(self.handle_product_removed)
-        self.cart_screen_page.barcode_added.connect(self.handle_barcode_scanned)
+        self.cart_screen_page.barcode_added.connect(self.event_controller.on_barcode_scanned)
         self.cart_screen_page.set_camera_scan_callback(self.open_camera_scan_screen)
 
         # --- ApiClient Signal Handlers ---
@@ -422,17 +481,18 @@ class ShoppingCartApp(QMainWindow):
 
     def open_camera_scan_screen(self):
         self._previous_screen = self.stacked_widget.currentWidget()
-        self.camera_screen = CameraScanScreen(self)
-        self.camera_screen.barcode_scanned.connect(self.handle_barcode_scanned)
-        self.camera_screen.back_requested.connect(self._on_camera_scan_back)
-        self.stacked_widget.addWidget(self.camera_screen)
-        self.stacked_widget.setCurrentWidget(self.camera_screen)
+        if not isinstance(self.camera_scan_screen,CameraScanScreen):
+            self.camera_scan_screen = CameraScanScreen(self)
+            self.camera_scan_screen.barcode_scanned.connect(self.event_controller.on_barcode_scanned)
+            self.camera_scan_screen.back_requested.connect(self._on_camera_scan_back)
+            self.stacked_widget.addWidget(self.camera_scan_screen)
+        self.stacked_widget.setCurrentWidget(self.camera_scan_screen)
 
     def _on_camera_scan_back(self):
         if hasattr(self, '_previous_screen') and self._previous_screen:
             self.stacked_widget.setCurrentWidget(self._previous_screen)
-            self.stacked_widget.removeWidget(self.camera_screen)
-            del self.camera_screen
+            self.stacked_widget.removeWidget(self.camera_scan_screen)
+            del self.camera_scan_screen
 
     @pyqtSlot(str)
     def append_serial_output(self, text):
@@ -525,34 +585,6 @@ class ShoppingCartApp(QMainWindow):
                 logging.warning(f"Unknown login attempt type: {login_type}")
         logging.info(f"Login attempt exited. Type: {login_type}")
 
-    def handle_barcode_scanned(self, barcode):
-        """Handle barcode scanned from CartScreen, fetch product, and add to cart with API context manager."""
-        if not barcode:
-            return
-        try:
-            with self.api_call_feedback(
-                loading_message=f"Looking up barcode {barcode}...",
-                error_message="Could not fetch product for barcode. Please try again.",
-                error_title="Barcode Lookup Failed"
-            ):
-                resp = self.api_client.get(f"/api/products/barcode/{barcode}")
-                if resp.status_code != 200:
-                    self.append_serial_output(f"Barcode {barcode} not found.\n")
-                    return
-                product = resp.json()
-                # Check if already in cart
-                for p in self.products_in_cart:
-                    if p['id'] == product['id']:
-                        p['quantity'] += 1
-                        break
-                else:
-                    product['quantity'] = 1
-                    self.products_in_cart.append(product)
-                self.cart_screen_page.set_cart_products(self.products_in_cart)
-                self.update_totals()
-        except Exception as e:
-            self.append_serial_output(f"Error fetching product: {e}\n")
-
     def handle_quantity_changed(self, product_id, change):
         """Handle quantity change signal from CartScreen."""
         for product in self.products_in_cart:
@@ -570,6 +602,119 @@ class ShoppingCartApp(QMainWindow):
         self.products_in_cart = [p for p in self.products_in_cart if p['id'] != product_id]
         self.cart_screen_page.set_cart_products(self.products_in_cart)
         self.update_totals()
+
+    # === UART Cart Operation Methods ===
+
+    def _open_scan_screen(self):
+        """Open the barcode scanning screen."""
+        self.stacked_widget.setCurrentWidget(self.camera_scan_screen)
+
+    def _open_quantity_dialog(self, barcode: str, default_quantity: int):
+        """Open the quantity input dialog."""
+        dialog = QuantityDialog(barcode, default_quantity, self)
+        dialog.quantityConfirmed.connect(self.event_controller.on_quantity_confirmed)
+        dialog.quantityCancelled.connect(self.event_controller.on_quantity_cancelled)
+        dialog.exec_()
+
+    def _navigate_to_cart(self):
+        """Navigate to the cart screen."""
+        self.show_cart_screen(self.products_in_cart)
+
+    def _show_error_dialog(self, message: str):
+        """Show an error dialog."""
+        QMessageBox.critical(self, "Operation Failed", message)
+
+    def _on_scan_back_requested(self):
+        """Handle back button from scan screen."""
+        # Cancel the current transaction and return to home
+        self.event_controller.cancel_current_transaction()
+        self.stacked_widget.setCurrentWidget(self.home_screen)
+
+    def _on_manual_entry_requested(self):
+        """Handle manual barcode entry request."""
+        text, ok = QInputDialog.getText(self, 'Manual Barcode Entry', 'Enter barcode:')
+        if ok and text.strip():
+            self.event_controller.on_manual_barcode_entered(text.strip())
+
+    def _on_uart_connection_changed(self, connected: bool):
+        """Handle UART connection status changes."""
+        status = "Connected" if connected else "Disconnected"
+        self.append_serial_output(f"UART Status: {status}\n")
+
+    def _show_uart_simulation_menu(self):
+        """Show the UART simulation menu."""
+        from PyQt5.QtWidgets import QMenu, QAction
+        
+        menu = QMenu(self)
+        
+        # Add item actions
+        add_with_barcode = QAction("Add Item (with barcode)", self)
+        add_with_barcode.triggered.connect(lambda: self._simulate_uart_event("add", True))
+        menu.addAction(add_with_barcode)
+        
+        add_scan_required = QAction("Add Item (scan required)", self)
+        add_scan_required.triggered.connect(lambda: self._simulate_uart_event("add", False))
+        menu.addAction(add_scan_required)
+        
+        menu.addSeparator()
+        
+        # Remove item actions
+        remove_with_barcode = QAction("Remove Item (with barcode)", self)
+        remove_with_barcode.triggered.connect(lambda: self._simulate_uart_event("remove", True))
+        menu.addAction(remove_with_barcode)
+        
+        remove_scan_required = QAction("Remove Item (scan required)", self)
+        remove_scan_required.triggered.connect(lambda: self._simulate_uart_event("remove", False))
+        menu.addAction(remove_scan_required)
+        
+        menu.addSeparator()
+        
+        # Invalid event
+        invalid_event = QAction("Invalid Event", self)
+        invalid_event.triggered.connect(lambda: self._simulate_uart_event("invalid", False))
+        menu.addAction(invalid_event)
+        
+        # Show menu at button position
+        button = self.home_screen.uart_simulate_button
+        menu.exec_(button.mapToGlobal(button.rect().bottomLeft()))
+
+    def _simulate_uart_event(self, action: str, include_barcode: bool):
+        """Simulate a UART event."""
+        if not hasattr(self, 'mock_uart_ui'):
+            show_error_toast(self, "Mock UART not available in production mode")
+            return
+        
+        if action == "add":
+            if include_barcode:
+                self.mock_uart_ui.emit_valid_add("1234567890123", 1)
+            else:
+                self.mock_uart_ui.emit_add_with_scan_required(1)
+        elif action == "remove":
+            if include_barcode:
+                self.mock_uart_ui.emit_valid_remove("1234567890123", 1)
+            else:
+                self.mock_uart_ui.emit_remove_with_scan_required(1)
+        elif action == "invalid":
+            self.mock_uart_ui.emit_invalid()
+
+    def closeEvent(self, event):
+        """Handle application close event."""
+        # Stop UART listener
+        if hasattr(self, 'uart_listener'):
+            self.uart_listener.stop()
+            self.uart_listener.wait(1000)
+        
+        # Cancel cart operations
+        if hasattr(self, 'cart_service'):
+            self.cart_service.cancel_all_operations()
+        
+        # Stop serial threads
+        if hasattr(self, 'serial_thread'):
+            self.serial_thread.stop()
+        if hasattr(self, 'serial_writer'):
+            self.serial_writer.stop()
+        
+        super().closeEvent(event)
 from PyQt5.QtCore import QElapsedTimer
 from PyQt5.QtWidgets import QApplication, QPushButton
 
@@ -580,9 +725,9 @@ class MyApplication(QApplication):
     def notify(self, receiver, event):
         self.t.start()
         ret = QApplication.notify(self, receiver, event)
-        if(self.t.elapsed() > 10):
-            print(f"processing event type {event.type()} for object {receiver.objectName()} " 
-                  f"took {self.t.elapsed()}ms")
+        # if(self.t.elapsed() > 10):
+        #     print(f"processing event type {event.type()} for object {receiver.objectName()} " 
+        #           f"took {self.t.elapsed()}ms")
         return ret
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)

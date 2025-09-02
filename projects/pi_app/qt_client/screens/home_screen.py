@@ -3,6 +3,7 @@
 
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton, QTextEdit, QHBoxLayout, QLineEdit, QScrollArea, QSizePolicy, QBoxLayout
 from PyQt5.QtCore import Qt, pyqtSignal
+from config.settings import settings
 
 class HomeScreen(QWidget):
     send_serial_message = pyqtSignal(str)
@@ -80,6 +81,35 @@ class HomeScreen(QWidget):
         self.map_button.setStyleSheet("font-size: 15px; min-width: 120px;")
         self.action_buttons_layout.addWidget(self.map_button)
         layout.addLayout(self.action_buttons_layout)
+
+        # --- UART Simulation Button (Development Mode Only) ---
+        if settings.MODE == "dev":
+            self.uart_simulate_button = QPushButton("Simulate UART Event")
+            self.uart_simulate_button.setObjectName("simulation_button")
+            self.uart_simulate_button.setMinimumHeight(44)
+            self.uart_simulate_button.setStyleSheet("""
+                QPushButton {
+                    background-color: #FF9800;
+                    color: white;
+                    font-size: 15px;
+                    font-weight: bold;
+                    min-width: 200px;
+                    border: none;
+                    border-radius: 5px;
+                    padding: 10px;
+                }
+                QPushButton:hover {
+                    background-color: #F57C00;
+                }
+                QPushButton:pressed {
+                    background-color: #E65100;
+                }
+            """)
+            layout.addWidget(self.uart_simulate_button, alignment=Qt.AlignCenter)
+        else:
+            # Create a dummy button for production mode (hidden)
+            self.uart_simulate_button = QPushButton()
+            self.uart_simulate_button.setVisible(False)
 
         self.login_button = QPushButton("Logout")
         self.login_button.setObjectName("link_button")
