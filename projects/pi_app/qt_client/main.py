@@ -77,7 +77,7 @@ from contextlib import contextmanager
 import logging
 
 from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QStackedWidget, QWidget, QVBoxLayout, QPushButton, QMessageBox, QInputDialog, QDialog, QSizePolicy, QHBoxLayout, QProgressBar
-from PyQt5.QtCore import pyqtSlot, Qt, QTimer
+from PyQt5.QtCore import pyqtSlot, Qt, QTimer, QThreadPool
 
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
@@ -405,11 +405,13 @@ class ShoppingCartApp(QMainWindow):
     def handle_checkout_initiation(self):
         """Gathers cart data and sends it to the backend checkout endpoint."""
         print("Checkout button clicked. Preparing data...")
+        from utils.checkout_worker import CheckoutWorker
+        from widgets.loading_dialog import LoadingDialog
         # Recalculate totals using Decimal for precision, as done in update_totals
         subtotal_decimal = Decimal(0)
         for p in self.products_in_cart:
             subtotal_decimal += Decimal(str(p['price'])) * Decimal(p['quantity'])
-        shipping_cost_float = self.cart_screen_page.shipping_combo.currentData()
+        shipping_cost_float = 0
         shipping_cost_decimal = Decimal(str(shipping_cost_float)) if shipping_cost_float is not None else Decimal(0)
         total_cost_decimal = subtotal_decimal + shipping_cost_decimal
         subtotal_for_payload = float(subtotal_decimal)
@@ -422,18 +424,29 @@ class ShoppingCartApp(QMainWindow):
             "total_cost": total_cost_for_payload,
         }
         print(f"Sending to backend: {json.dumps(payload, indent=2)}")
-        self.append_serial_output("Sending checkout request to server...\n")
-        with self.api_call_feedback(
-            loading_message="Processing checkout...",
-            error_message="Could not initiate checkout. Please try again.",
-            error_title="Checkout Failed"
-        ):
-            response = self.api_client.post("/api/orders/checkout", json_data=payload)
-            response_data = response.json()
-            print(f"Backend response: {response_data}")
-            self.append_serial_output(f"Checkout initiated! Order ID: {response_data.get('order_id')}.\n")
-            self.show_qr_payment_dialog(response_data.get('order_id'), response_data.get('qr_svg'))
+        loading_dialog = LoadingDialog("Please wait, processing your order...")
+        loading_dialog.show()
 
+        # --- run checkout in thread ---
+        worker = CheckoutWorker(self.api_client, payload)
+        worker.signals.finished.connect(lambda data: self._on_checkout_success(data, loading_dialog))
+        worker.signals.error.connect(lambda msg: self._on_checkout_error(msg, loading_dialog))
+
+        QThreadPool.globalInstance().start(worker)
+    
+    def _on_checkout_success(self, data, loading_dialog):
+        from screens.qr_payment_dialog import QRPaymentDialog
+        loading_dialog.close()
+        order_id = data.get('order_id')
+        qr_svg = data.get('qr_svg')
+        qr_dialog = QRPaymentDialog(order_id, qr_svg, self.api_client, parent=self)
+        qr_dialog.exec_()
+
+    def _on_checkout_error(self, message, loading_dialog):
+        loading_dialog.close()
+        QMessageBox.critical(self, "Checkout Failed", f"Could not complete checkout:\n{message}")
+        
+        
     def show_login_screen(self):
         self.auth_screen.set_default_screen() # Reset to card login
         self.stacked_widget.setCurrentWidget(self.auth_screen)
