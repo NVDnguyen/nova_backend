@@ -92,8 +92,8 @@ class MapScreen(QWidget):
 
         # Home button
         self.home_button = QPushButton("🏠")
-        self.home_button.setMinimumSize(60, 60)
-        self.home_button.setMaximumSize(60, 60)
+        self.home_button.setMinimumSize(80, 80)
+        self.home_button.setMaximumSize(80, 80)
         self.home_button.setStyleSheet(
             "font-size: 26px; border-radius: 12px; border: 2px solid #bbb; "
             "background: #f5f6fa; padding: 0px;"
@@ -104,7 +104,7 @@ class MapScreen(QWidget):
         # Search bar
         self.search_bar = QLineEdit()
         self.search_bar.setPlaceholderText("🔍 Search for a product...")
-        self.search_bar.setMinimumHeight(120)
+        self.search_bar.setMinimumHeight(80)
         self.search_bar.setStyleSheet(
             "padding: 10px; font-size: 20px; border-radius: 8px; border: 2px solid #bbb;"
         )
@@ -113,7 +113,7 @@ class MapScreen(QWidget):
 
         # Tracking Mode button
         self.tracking_button = QPushButton("Tracking Mode")
-        self.tracking_button.setMinimumSize(150, 60)
+        self.tracking_button.setMinimumSize(150, 80)
         self.tracking_button.setStyleSheet(
             "font-size: 20px; border-radius: 8px; border: 2px solid #bbb; "
             "background: #f5f6fa; padding: 0px;"
@@ -176,7 +176,7 @@ class MapScreen(QWidget):
                 self.plot_widget.setXRange(0, 5700)
                 self.plot_widget.setYRange(0, 5200)
                 self.plot_widget.setLimits(
-                    xMin=-500, xMax=6000,
+                    xMin=-500, xMax=8000,
                     yMin=-500, yMax=5500
                 )
                 
@@ -221,7 +221,7 @@ class MapScreen(QWidget):
         vb = self.plot_widget.getViewBox()
         mp = vb.mapSceneToView(pos)
         x, y = mp.x(), mp.y()
-        if 0 <= x <= 1300 and 0 <= y <= 1600:
+        if 0 <= x <= 1300 and 0 <= y <= 1800:
             self.target = np.array([x, y])
             self.target_scatter.setData([x], [y])
             self.path_curve.setData([], [])
