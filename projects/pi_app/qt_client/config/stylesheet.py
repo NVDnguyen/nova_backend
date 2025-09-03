@@ -1,6 +1,6 @@
-# config/stylesheet.py
-# This file contains the QSS (Qt Style Sheet) for the application.
-
+# # config/stylesheet.py
+# # This file contains the QSS (Qt Style Sheet) for the application.
+STYLESHEET=""
 STYLESHEET = """
 /* General Window Styling */
 QMainWindow {

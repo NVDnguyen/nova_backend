@@ -28,48 +28,43 @@ OldQLineEdit=QLineEdit
 class VirtualKeyboardLineEdit(OldQLineEdit):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._keyboard_process = None
-        # self.setAttribute(Qt.WA_InputMethodEnabled, True)
         self._use_qt_vk = _has_qt_virtual_keyboard()
         self._custom_keyboard = get_keyboard(source=self)
         self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
         self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self._keyboard_showing = False  # Track if keyboard is being shown
-    def focusInEvent(self, a0):
-        super().focusInEvent(a0)
+        self._keyboard_showing = False
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
         print("focused")
-    def mousePressEvent(self, event: QEvent):
+        self.showKeyboard()
+
+    def mousePressEvent(self, event):
         super().mousePressEvent(event)
         print("clicked")
-        print(not self._keyboard_showing)
-        print(self._custom_keyboard.isHidden)
-        print(not self._custom_keyboard.hasFocus())
-        if not self._keyboard_showing or self._custom_keyboard.isHidden or not self._custom_keyboard.hasFocus():
+        self.showKeyboard()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        # Don’t close if focus moved to the keyboard itself
+        if self._custom_keyboard and self._custom_keyboard.hasFocus():
+            return
+        # Close only if we had opened it
+        if self._custom_keyboard and self._keyboard_showing:
+            QTimer.singleShot(100, self.closeKeyboard)
+
+    def showKeyboard(self):
+        """Ensure the custom keyboard is shown."""
+        if not self._custom_keyboard.isVisible():
             self._keyboard_showing = True
             self._custom_keyboard.display(source=self)
             self._custom_keyboard.raise_()
             self._custom_keyboard.show()
 
-    def focusOutEvent(self, event: QEvent):
-        super().focusOutEvent(event)
-        # Option A: try immediate query (often works)
-        # new = QApplication.focusWidget()
-        # print("focusOutEvent immediate -> new focus:", new)
-        # super().focusOutEvent(event)
-        # Only hide keyboard if we're not currently showing it
-        # This prevents the keyboard from closing when it gains focus
-        if self._custom_keyboard.hasFocus() or self.hasFocus():
-            return
-        if self._custom_keyboard and not self._keyboard_showing:
-            self.closeKeyboard()
-        # Reset the flag after a short delay to allow keyboard to be closed normally
-        if self._keyboard_showing:
-            QTimer.singleShot(100, lambda: setattr(self, '_keyboard_showing', False))
-
     def closeKeyboard(self):
-        """Method to manually close the keyboard"""
+        """Close and reset keyboard state."""
         if self._custom_keyboard:
-            self._custom_keyboard.hide()
+            self._custom_keyboard.close()
             self._keyboard_showing = False
 from PyQt5 import QtWidgets
 QtWidgets.QLineEdit = VirtualKeyboardLineEdit
@@ -112,7 +107,7 @@ class ShoppingCartApp(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.api_client = ApiClient(base_url="http://3.89.133.123:5001", parent=self)
+        self.api_client = ApiClient(base_url=settings.API_BASE_URL, parent=self)
         # --- Data Model ---
         # This will be populated from the backend API
         self.products_in_cart = []
