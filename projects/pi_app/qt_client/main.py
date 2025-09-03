@@ -600,9 +600,9 @@ class ShoppingCartApp(QMainWindow):
         """Open the barcode scanning screen."""
         self.stacked_widget.setCurrentWidget(self.camera_scan_screen)
 
-    def _open_quantity_dialog(self, barcode: str, default_quantity: int):
-        """Open the quantity input dialog."""
-        dialog = QuantityDialog(barcode, default_quantity, self)
+    def _open_quantity_dialog(self, barcode: str, default_quantity: int, product_info: dict):
+        """Open the quantity input dialog with product information."""
+        dialog = QuantityDialog(barcode, default_quantity, product_info, self)
         dialog.quantityConfirmed.connect(self.event_controller.on_quantity_confirmed)
         dialog.quantityCancelled.connect(self.event_controller.on_quantity_cancelled)
         dialog.exec_()
@@ -635,6 +635,10 @@ class ShoppingCartApp(QMainWindow):
 
     def _show_uart_simulation_menu(self):
         """Show the UART simulation menu."""
+        if not hasattr(self, 'mock_uart_ui'):
+            show_error_toast(self, "Mock UART not available in production mode")
+            return
+            
         from PyQt5.QtWidgets import QMenu, QAction
         
         menu = QMenu(self)
@@ -676,14 +680,17 @@ class ShoppingCartApp(QMainWindow):
             show_error_toast(self, "Mock UART not available in production mode")
             return
         
+        # Get a valid test barcode from the event controller
+        test_barcode = self.event_controller.get_test_barcode()
+        
         if action == "add":
             if include_barcode:
-                self.mock_uart_ui.emit_valid_add("1234567890123", 1)
+                self.mock_uart_ui.emit_valid_add(test_barcode, 1)
             else:
                 self.mock_uart_ui.emit_add_with_scan_required(1)
         elif action == "remove":
             if include_barcode:
-                self.mock_uart_ui.emit_valid_remove("1234567890123", 1)
+                self.mock_uart_ui.emit_valid_remove(test_barcode, 1)
             else:
                 self.mock_uart_ui.emit_remove_with_scan_required(1)
         elif action == "invalid":
