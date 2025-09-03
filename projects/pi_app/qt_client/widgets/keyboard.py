@@ -232,7 +232,7 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
         # Center bottom by default
         screen = QtWidgets.QApplication.primaryScreen()
         screen_geom = screen.availableGeometry()
-        keyboard_width = screen_geom.width()//4
+        keyboard_width = screen_geom.width()//2
         keyboard_height = screen_geom.height()//4
         self.setFixedWidth(keyboard_width)
         self.setFixedHeight(keyboard_height)
