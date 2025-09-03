@@ -96,7 +96,7 @@ from utils.uart.uart_listener import UARTListener
 from utils.uart.mock_uart import MockUARTQObject
 from config.settings import settings
 from config.stylesheet import STYLESHEET
-from screens.home_screen_v1 import HomeScreen
+from screens.home_screen import HomeScreen
 from screens.auth_screen import AuthScreen
 from screens.cart_screen import CartScreen
 from screens.map_screen import MapScreen
