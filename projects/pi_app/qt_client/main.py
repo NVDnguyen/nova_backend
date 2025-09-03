@@ -34,10 +34,10 @@ class VirtualKeyboardLineEdit(OldQLineEdit):
         self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self._keyboard_showing = False
 
-    def focusInEvent(self, event):
-        super().focusInEvent(event)
-        print("focused")
-        self.showKeyboard()
+    # def focusInEvent(self, event):
+    #     super().focusInEvent(event)
+    #     print("focused")
+    #     self.showKeyboard()
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)

@@ -104,7 +104,7 @@ class MapScreen(QWidget):
         # Search bar
         self.search_bar = QLineEdit()
         self.search_bar.setPlaceholderText("🔍 Search for a product...")
-        self.search_bar.setMinimumHeight(60)
+        self.search_bar.setMinimumHeight(120)
         self.search_bar.setStyleSheet(
             "padding: 10px; font-size: 20px; border-radius: 8px; border: 2px solid #bbb;"
         )

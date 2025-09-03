@@ -576,7 +576,6 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
         
         if event.button() in (QtCore.Qt.LeftButton,1):
             if not is_inside and self._outside_pos and not self._drag_pos:
-                self._outside_pos=True
                 self.close()
         self._outside_pos=False
         self._press_pos = None
