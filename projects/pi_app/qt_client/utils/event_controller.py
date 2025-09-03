@@ -45,7 +45,7 @@ class CartOperationWorker(QThread):
             }
             
             # Make API call
-            response = self.api_client.post("/api/cart/op", json=request_data)
+            response = self.api_client.post("/api/cart/op", json=request_data,explicit=False)
             response.raise_for_status()
             
             result = response.json()
@@ -64,6 +64,7 @@ class CartOperationWorker(QThread):
                 )
                 
         except requests.exceptions.HTTPError as e:
+            print(e)
             if e.response.status_code == 404:
                 self.operationCompleted.emit(False, "Product not found", 0)
             elif e.response.status_code == 400:
@@ -192,29 +193,32 @@ class EventController(QObject):
     
     def _start_transaction(self, event: UARTCartEvent):
         """Start a new cart operation transaction."""
-        self.logger.info(f"Starting transaction for event: {event}")
-        
-        self._current_event = event
-        self._current_barcode = event.barcode
-        self._transaction_active = True
-        
-        self.transactionStarted.emit(event.model_dump())
-        
-        # Determine next step based on whether barcode is provided
-        if event.barcode:
-            # Barcode provided, skip scanning and go to quantity
-            self._proceed_to_quantity(event.barcode)
-        else:
-            # No barcode, need to scan
+        if not event.barcode:
             self.logger.info("No barcode provided, opening scan screen")
             self.openScanScreen.emit()
+        self.logger.info(f"Starting transaction for event: {event}")
+        try:
+            # Call the product lookup API synchronously (or use a worker if needed)
+            response = self.api_client.get(f"/api/products/barcode/{event.barcode}", explicit=False)
+            response.raise_for_status()
+        except Exception as e:
+            self.logger.info("Ignoring incorrect barcode")
+        else:
+            self.transactionStarted.emit(event.model_dump())
+            self._current_event = event
+            self._current_barcode = event.barcode
+            self._transaction_active = True
+            self._proceed_to_quantity(event.barcode)
+
  
     def on_barcode_scanned(self, barcode: str):
         """Handle successful barcode scan."""
         if not self._transaction_active:
             self.logger.warning("Received barcode scan but no transaction active")
+            self._start_transaction(
+                UARTCartEvent(action='add',barcode=barcode,quantity=1,source='ui',ts=datetime.now())
+            )
             return
-
         if not barcode or not barcode.strip():
             self.logger.warning("Empty barcode received")
             self.showToast.emit("Invalid barcode scanned.")
@@ -223,7 +227,7 @@ class EventController(QObject):
 
         self._current_barcode = barcode.strip()
         self.logger.info(f"Barcode scanned: {self._current_barcode}")
-        
+        self._current_event=UARTCartEvent(action='add',barcode=barcode,quantity=1,source='ui',ts=datetime.now())
         # Proceed to quantity input
         self._proceed_to_quantity(self._current_barcode)
 
@@ -250,6 +254,7 @@ class EventController(QObject):
         
         self.logger.info(f"Manual barcode entered: {barcode}")
         self._current_barcode = barcode.strip()
+        # 8850718820634
         self._proceed_to_quantity(self._current_barcode)
     
     def _proceed_to_quantity(self, barcode: str):

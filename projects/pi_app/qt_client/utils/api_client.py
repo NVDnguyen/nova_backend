@@ -92,18 +92,22 @@ class ApiClient(QObject):
         logging.info(f"GET {endpoint}")
         return self._request("GET", endpoint, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
 
-    def post(self, endpoint, json_data=None, headers=None, timeout=5, retry_on_refresh=True, **kwargs):
+    def post(self, endpoint, json_data=None, json=None, headers=None, timeout=5, retry_on_refresh=True, **kwargs):
+        assert not (json_data is not None and json is not None), "Provide only one of 'json_data' or 'json'"
+        payload = json if json is not None else json_data
         logging.info(f"POST {endpoint}")
-        return self._request("POST", endpoint, json_data=json_data, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
+        return self._request("POST", endpoint, json_data=payload, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
 
-    def put(self, endpoint, json_data=None, headers=None, timeout=5, retry_on_refresh=True, **kwargs):
+    def put(self, endpoint, json_data=None, json=None, headers=None, timeout=5, retry_on_refresh=True, **kwargs):
+        assert not (json_data is not None and json is not None), "Provide only one of 'json_data' or 'json'"
+        payload = json if json is not None else json_data
         logging.info(f"PUT {endpoint}")
-        return self._request("PUT", endpoint, json_data=json_data, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
+        return self._request("PUT", endpoint, json_data=payload, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
 
     def delete(self, endpoint, headers=None, timeout=5, retry_on_refresh=True, **kwargs):
         logging.info(f"DELETE {endpoint}")
         return self._request("DELETE", endpoint, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
-
+    
     # Authentication methods
     def login(self, email, password):
         logging.info(f"Attempting login for {email}")

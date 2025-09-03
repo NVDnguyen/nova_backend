@@ -34,11 +34,6 @@ class VirtualKeyboardLineEdit(OldQLineEdit):
         self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self._keyboard_showing = False
 
-    # def focusInEvent(self, event):
-    #     super().focusInEvent(event)
-    #     print("focused")
-    #     self.showKeyboard()
-
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
         print("clicked")
@@ -166,7 +161,9 @@ class ShoppingCartApp(QMainWindow):
         self.event_controller.navigateToCart.connect(self._navigate_to_cart)
         self.event_controller.showToast.connect(lambda msg: show_info_toast(self, msg))
         self.event_controller.showErrorDialog.connect(self._show_error_dialog)
-
+        self.event_controller.transactionStarted.connect(lambda : self.camera_scan_screen.stop_scanning())
+        self.event_controller.transactionCancelled.connect(lambda : self.camera_scan_screen.start_scanning())
+        self.event_controller.transactionCompleted.connect(lambda : self.camera_scan_screen.start_scanning())
         # Initialize UART system based on mode
         self.uart_instance = UartFactory.create_uart()
         self.uart_listener = UARTListener(self.uart_instance)
@@ -193,7 +190,7 @@ class ShoppingCartApp(QMainWindow):
             _uart_dev_button.clicked.connect(self._show_uart_simulation_menu)
 
         # Fetch data after UI elements are initialized
-        self.fetch_products_from_api()
+        # self.fetch_products_from_api()
 
         # --- Connect Signals to Slots (Event Handling) ---
         self.cart_screen_page.set_continue_shopping_callback(self.show_home_screen)
@@ -350,14 +347,13 @@ class ShoppingCartApp(QMainWindow):
             self.hide_loading_screen()
 
     def fetch_products_from_api(self):
-        """Fetches the initial product list from the backend API. Always allows GUI to load. Fills the cart with one of each product (quantity=1)."""
         try:
             with self.api_call_feedback(
                 loading_message="Fetching products...",
                 error_message="Could not connect to the backend server. Please check your network connection or try again later. Offline data will be used if available.",
                 error_title="Connection Error"
             ):
-                response = self.api_client.get("/api/products")
+                response = self.api_client.get("/api/cart/op")
                 products = response.json()
                 # Fill the cart with one of each product
                 self.products_in_cart = [dict(p, quantity=1) for p in products]
@@ -613,6 +609,7 @@ class ShoppingCartApp(QMainWindow):
 
     def _navigate_to_cart(self):
         """Navigate to the cart screen."""
+        self.fetch_products_from_api()
         self.show_cart_screen(self.products_in_cart)
 
     def _show_error_dialog(self, message: str):
