@@ -83,6 +83,9 @@ class UpdateGUI(QMainWindow):
 
         # Progress bar
         self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setTextVisible(False)
         self.progress.setMaximum(100)
         self.progress.setStyleSheet(
             f"QProgressBar {{ border: none; background-color: {self.bg_color}; }}"
@@ -177,11 +180,20 @@ class UpdateGUI(QMainWindow):
         self.spinner_timer.start(100)  # Update every 100ms
 
     def cancel(self):
-        """Cancel the update process"""
+        """Cancel update and launch main program immediately."""
+        # Flag stop spinner
         self.cancelled = True
         self.complete_event.set()
-        self.result_shown.emit("Update cancelled by user.", "yellow")
-        logging.info("Update process cancelled by user.")
+        self.spinner_timer.stop()
+
+        # Update UI to reflect cancellation
+        self.cancel_button.setEnabled(False)
+        self.status_label.setText("Launching SCI...")
+        self.progress.setValue(100)
+        self.progress_label.setText("100%")
+
+        logging.info("User cancelled update. Launching main program directly.")
+        run_program(self)
 
 def run_command(command, cwd=None):
     """Run a shell command and return the output"""
@@ -243,7 +255,7 @@ def pull_updates():
         logging.error("No latest tag found, cannot sync with remote")
         return False, "No latest tag found"
     # For testing purposes, we can skip actual git operations
-    return False, "Testing mode"
+    return False, "..."
     commands = [
         "git fetch origin --tags",
         f"git checkout {latest_tag}",
@@ -271,8 +283,7 @@ def run_program(gui=None):
         return False, f"{e}\nStderr: {e.stderr}"
     except Exception as e:
         logging.error(f"Unexpected error in run_program: {str(e)}")
-        return False, str(e)  
-    
+        return False, str(e)      
 
 
 def rollback():

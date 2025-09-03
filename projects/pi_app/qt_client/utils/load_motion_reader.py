@@ -32,7 +32,6 @@ class LoadMotionReader(QThread):
         self.reader = SILABSUARTReader(serial_port=self.port, baud_rate=self.baudrate)
 
         # State tracking
-        self._last_state = None
         self._state_callback = None
 
     def register_state_callback(self, callback):
@@ -59,12 +58,8 @@ class LoadMotionReader(QThread):
                         # Check state change
                         state = packet.get("state")
                         weight = packet.get("weight", 0)
-                        if state is not None and state != self._last_state:
-                            self._last_state = state
-                            if self._state_callback:
-                                self._state_callback(state,weight)
-
-                        # Log to file nếu log_file được bật
+                        if self._state_callback:
+                            self._state_callback(state,weight)
                         if self.log_file:
                             self._log_to_file(packet)
                         
@@ -122,7 +117,7 @@ if __name__ == "__main__":
 
     app = QApplication(sys.argv)
     
-    reader_thread = LoadMotionReader(port='/dev/ttyUSB1', baudrate=115200, log_file=None)
+    reader_thread = LoadMotionReader(port='/dev/ttyUSB0', baudrate=115200, log_file="/home/pi/icc-25-nova/projects/pi_app/qt_client/data/loadcell-log.txt")
     
     def print_data(data):
         print(f"[DATA] {data}")
@@ -130,7 +125,7 @@ if __name__ == "__main__":
     def print_error(msg):
         print(f"[ERROR] {msg}")
 
-    def state_changed(state):
+    def state_changed(state,weight):
         print(f"[STATE CHANGED] New state = {state}")
     
     reader_thread.new_data.connect(print_data)

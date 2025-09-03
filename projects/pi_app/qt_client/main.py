@@ -76,9 +76,9 @@ import signal
 from contextlib import contextmanager
 import logging
 
-from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QStackedWidget, QWidget, QVBoxLayout, QPushButton, QMessageBox, QInputDialog, QDialog, QSizePolicy, QHBoxLayout, QProgressBar
+from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QSplashScreen,  QStackedWidget, QWidget, QVBoxLayout, QPushButton, QMessageBox, QInputDialog, QDialog, QSizePolicy, QHBoxLayout, QProgressBar
 from PyQt5.QtCore import pyqtSlot, Qt, QTimer, QThreadPool
-
+from PyQt5.QtGui import QPixmap, QFont, QPainter, QLinearGradient, QColor
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
 from utils.load_motion_reader import LoadMotionReader
@@ -89,13 +89,14 @@ from screens.auth_screen import AuthScreen
 from screens.cart_screen import CartScreen
 from screens.map_screen import MapScreen
 from screens.camera_scan_screen import CameraScanScreen
-from screens.splash_screen import SplashScreen
 from widgets.product_widget import ProductWidget
-
+from widgets.toast_widget import show_info_toast, show_success_toast, show_warning_toast, show_error_toast
+from screens.splash_screen import splash_screen_init
+from utils.event_controller import EventController
 class ShoppingCartApp(QMainWindow):
 
     def __init__(self):
-        super().__init__()
+        super().__init__()          
         steps = [
             "Init API client",
             "Setup UI",
@@ -108,6 +109,7 @@ class ShoppingCartApp(QMainWindow):
             "Setup serial threads",
             "Finalize"
         ]
+    
         total = len(steps)
 
         def print_progress(step_idx, step_name):
@@ -129,7 +131,7 @@ class ShoppingCartApp(QMainWindow):
         self.setWindowTitle("Smart Cart")
         screen = QtWidgets.QApplication.primaryScreen()
         screen_geom = screen.availableGeometry()
-        self.setGeometry(screen_geom.height()//50, 0, screen_geom.width(), screen_geom.height()//10)
+        self.setGeometry(screen_geom.x(), screen_geom.y(), screen_geom.width(), screen_geom.height())
         self.setMinimumSize(400, 300)
         container = QWidget()
         layout = QVBoxLayout(container)
@@ -155,7 +157,8 @@ class ShoppingCartApp(QMainWindow):
         print_progress(4, steps[3])
         self.cart_screen_page = CartScreen()
         self.stacked_widget.addWidget(self.cart_screen_page)
-        
+        from utils import webcam_config
+        webcam_config.set_webcam_focus(device=settings.WEBCAM_PORT, focus_value=200)
 
         # 5. Create Auth Screen
         print_progress(5, steps[4])
@@ -204,14 +207,17 @@ class ShoppingCartApp(QMainWindow):
         self.auth_screen.guest_login_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('guest', *args, **kwargs))
         self.auth_screen.register_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('register', *args, **kwargs))
         
-
+        self.is_request_in_progress = False
+        self.last_scanned_barcode = None
+        self.last_scan_time = 0
+        self.scan_cooldown_ms = 1500
         # 9. Setup serial threads
         print_progress(9, steps[8])
         self.state_last = 0
         self.state_current = 0
         self.weight = 0.0
         self.product_scanned = None
-        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT)
+        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file="/home/pi/icc-25-nova/projects/pi_app/qt_client/data/loadcell-log.txt")
         self.serial_thread.register_state_callback(self._on_serial_state_change)
         self.serial_thread.start()
         
@@ -221,13 +227,13 @@ class ShoppingCartApp(QMainWindow):
         
         # 10. Finalize
         print_progress(10, steps[9])
-        from utils import webcam_config
-        webcam_config.set_webcam_focus(device=settings.WEBCAM_PORT, focus_value=200)
         self.show_login_screen()
         self.showFullScreen()
         
         print("\nInitialization completed successfully.")
 
+    
+    
     def _on_login_button_clicked(self):
         """Handles the click on the Login/Register button on the home screen."""
         # If already logged in, offer logout or card login
@@ -581,35 +587,50 @@ class ShoppingCartApp(QMainWindow):
         
     def _on_serial_state_change(self, state: int, weight: float):
         """Handle state changes from the serial thread."""
-        
-        # self.state_current = state
-        # self.weight = weight
-        # # state_map = {
-        # #     0: "Unknown",
-        # #     1: "Added",
-        # #     2: "Removed",
-        # # }
-        # if self.state_current == 1 and self.product_scanned is not None: # add
-        #     for p in self.products_in_cart:
-        #         if p['id'] == product_scanned['id']:
-        #             p['quantity'] += 1
-        #             break
-        #     else:
-        #         product_scanned['quantity'] = 1
-        #         self.products_in_cart.append(product_scanned)
-        #     self.cart_screen_page.set_cart_products(self.products_in_cart)
-        #     self.update_totals()
-        #     self.product_scanned = None
-        # elif self.state_current in [0,2] and self.product_scanned is not None: # remove
-        #     handle_product_removed(self, self.product_scanned['id']) 
-        #     self.product_scanned = None
-        # elif self.state_current == 1 and self.product_scanned is None: # add without scan barcode
-        #     self.append_serial_output(f"Weight added: {weight}g, but no product scanned.\n")
+        self.state_current = state
+        self.weight = weight
+        # state_map = {
+        #     0: "Unknown",
+        #     1: "Added",
+        #     2: "Removed",
+        # }
+        if self.state_current == 1 and self.product_scanned is not None: # add
+            show_info_toast(self, f"Added to cart: {self.product_scanned['name']}")
+            found = False
+            for p in self.products_in_cart:
+                if p['id'] == product['id']:
+                    p['quantity'] += 1
+                    found = True
+                    break
+
+            if not found:
+                product['quantity'] = 1
+                self.products_in_cart.append(product)                      
+
+            self.cart_screen_page.set_cart_products(self.products_in_cart)
+            self.update_totals()
+            self.product_scanned = None
+        elif self.state_current in [0,2] and self.product_scanned is not None: # remove
+            show_info_toast(self, f"Removed from cart: {self.product_scanned['name']}")
+            handle_product_removed(self, self.product_scanned['id']) 
+            self.product_scanned = None
+        elif self.state_current == 1 and self.product_scanned is None: # add without scan barcode
+            show_error_toast(self, "Please scan a product barcode first.")
         
     def handle_barcode_scanned(self, barcode):
+        from PyQt5.QtCore import QDateTime
         """Handle barcode scanned from CartScreen, fetch product, and add to cart with API context manager."""
-        if not barcode:
+        if not barcode or self.is_request_in_progress:
             return
+        
+        now = QDateTime.currentMSecsSinceEpoch()
+        if barcode == self.last_scanned_barcode and (now - self.last_scan_time) < self.scan_cooldown_ms:
+            return
+
+        self.last_scanned_barcode = barcode
+        self.last_scan_time = now
+        self.is_request_in_progress = True
+
         try:
             with self.api_call_feedback(
                 loading_message=f"Looking up barcode {barcode}...",
@@ -618,14 +639,37 @@ class ShoppingCartApp(QMainWindow):
             ):
                 resp = self.api_client.get(f"/api/products/barcode/{barcode}")
                 if resp.status_code != 200:
-                    self.append_serial_output(f"Barcode {barcode} not found.\n")
+                    show_error_toast(self, f"Product not found for barcode: {barcode}")
+                    self.show_cart_screen(self.products_in_cart)
                     return
+
                 product = resp.json()
                 self.product_scanned = product
-                self.append_serial_output(f"Scanned product: {product['name']} (ID: {product['id']})\n")
-                print(f"Scanned product: {product}")
+                 # Check if product already in cart
+                found = False
+
+                for p in self.products_in_cart:
+                    if p['id'] == product['id']:
+                        p['quantity'] += 1
+                        found = True
+                        break
+
+                if not found:
+                    product['quantity'] = 1
+                    self.products_in_cart.append(product)                      
+
+                self.cart_screen_page.set_cart_products(self.products_in_cart)
+                self.update_totals()
+                
+                # show success toast
+                show_success_toast(self, f"Scanned: {product['name']}")
+                self.show_cart_screen(self.products_in_cart)
+
         except Exception as e:
             self.append_serial_output(f"Error fetching product: {e}\n")
+        finally:
+            self.is_request_in_progress = False
+
 
     def handle_quantity_changed(self, product_id, change):
         """Handle quantity change signal from CartScreen."""
@@ -644,6 +688,7 @@ class ShoppingCartApp(QMainWindow):
         self.products_in_cart = [p for p in self.products_in_cart if p['id'] != product_id]
         self.cart_screen_page.set_cart_products(self.products_in_cart)
         self.update_totals()
+        
 from PyQt5.QtCore import QElapsedTimer
 from PyQt5.QtWidgets import QApplication, QPushButton
 
@@ -659,10 +704,19 @@ class MyApplication(QApplication):
             #       f"took {self.t.elapsed()}ms")
         return ret
 if __name__ == "__main__":
+     # Set up signal handling to allow Ctrl+C to terminate the app
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     app = MyApplication(sys.argv)
-    app.setStyleSheet(STYLESHEET) # Apply the global stylesheet
-    
+    app.setStyleSheet(STYLESHEET) 
+    # splash_screen
+    splash_pix = QPixmap(400, 300)   
+    splash_pix.fill(Qt.transparent) 
+    splash = QSplashScreen(splash_pix)
+    splash.setFont(QFont("Arial", 20))
+    splash.show()
+    splash.showMessage("Starting Smart Cart...", Qt.AlignCenter | Qt.AlignBottom, Qt.white)
+    app.processEvents()
+    # Initialize and show the main window
     window = ShoppingCartApp()
     window.show()
     

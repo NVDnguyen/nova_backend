@@ -7,7 +7,7 @@ from PyQt5.QtCore import Qt, pyqtSignal, QPropertyAnimation, QPoint, QSize, QObj
 from widgets.product_widget import ProductWidget
 from PyQt5.QtGui import QIcon
 from PyQt5 import QtCore
-from utils.icon_manager import IconManager
+from utils.asset_manager import AssetManager
 from widgets.touchscroll_area import TouchScrollArea
 from PyQt5.QtCore import QTimer
 from utils.camera_auto import CameraAuto
@@ -51,7 +51,7 @@ class CartScreen(QWidget):
 
         # Bubble toggle button
         self.bubble_toggle_btn = QPushButton(self)
-        self.bubble_toggle_btn.setIcon(IconManager.get("navigation", "arrow_left"))
+        self.bubble_toggle_btn.setIcon(AssetManager.get_icon("navigation", "arrow_right"))
         self.bubble_toggle_btn.setFixedSize(48, 48)
         self.bubble_toggle_btn.setAttribute(Qt.WA_TransparentForMouseEvents, False)
         self.bubble_toggle_btn.setFocusPolicy(Qt.NoFocus)
@@ -98,7 +98,7 @@ class CartScreen(QWidget):
 
         # Back to Home button
         self.continue_shopping_button = QPushButton()
-        self.continue_shopping_button.setIcon(IconManager.get("navigation", "back"))
+        self.continue_shopping_button.setIcon(AssetManager.get_icon("navigation", "back"))
         self.continue_shopping_button.setMinimumSize(60, 60)  # Tăng size cho touch-friendly
         self.continue_shopping_button.setMaximumSize(60, 60)
         self.continue_shopping_button.setIconSize(QtCore.QSize(32, 32))  # Tăng icon size
@@ -114,7 +114,7 @@ class CartScreen(QWidget):
         self.barcode_input.setPlaceholderText("Scan or enter barcode")
         self.barcode_input.setMinimumHeight(36)
         self.barcode_input.setMaximumWidth(180)
-        self.barcode_input.setFocusPolicy(Qt.StrongFocus)  # Ưu tiên focus cho touch
+        self.barcode_input.setFocusPolicy(Qt.StrongFocus) 
         barcode_layout.addWidget(self.barcode_input, alignment=Qt.AlignVCenter)
 
         # Spacer
@@ -175,7 +175,6 @@ class CartScreen(QWidget):
         self.products_layout = QVBoxLayout(self.products_container)
         self.products_layout.setContentsMargins(0, 0, 0, 0)
         self.products_layout.setSpacing(8)
-        self.products_layout.addStretch() 
 
         scroll_layout.addWidget(self.products_container)
 
@@ -208,14 +207,14 @@ class CartScreen(QWidget):
             start_width = self.summary_scroll.width()
             end_width = 0
             hide = True
-            self.bubble_toggle_btn.setIcon(IconManager.get("navigation", "arrow_left"))
+            self.bubble_toggle_btn.setIcon(AssetManager.get_icon("navigation", "arrow_left"))
         else:
             # --- Show Summary ---
             start_width = 0
             end_width = 180  
             hide = False
             self.summary_scroll.show()
-            self.bubble_toggle_btn.setIcon(IconManager.get("navigation", "arrow_right"))
+            self.bubble_toggle_btn.setIcon(AssetManager.get_icon("navigation", "arrow_right"))
 
         self.anim = QPropertyAnimation(self.summary_scroll, b"minimumWidth")
         self.anim.setDuration(300)
@@ -308,7 +307,6 @@ class CartScreen(QWidget):
         if not hasattr(self, "products_layout") or self.products_layout is None:
             print("⚠️ products_layout not ready, skip clearing.")
             return
-
         try:
             count = self.products_layout.count()
         except RuntimeError:
@@ -316,11 +314,14 @@ class CartScreen(QWidget):
             self.products_layout = None
             return
 
-        # Giữ lại item cuối cùng (stretch)
-        for i in reversed(range(count - 1)):
-            child = self.products_layout.takeAt(i)
-            if child.widget():
-                child.widget().deleteLater()
+        for i in reversed(range(count)):
+            item = self.products_layout.itemAt(i)
+            if item is None:
+                continue
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+            self.products_layout.takeAt(i)
 
 
     def set_camera_scan_callback(self, callback):
@@ -348,7 +349,11 @@ class CartScreen(QWidget):
         # Clear existing products
         self.clear_products_layout()
         self.product_widgets = {}
-
+        # --- Add placeholder at TOP ---
+        top_placeholder = self._create_placeholder_widget(
+            AssetManager.get_gif_path("ads", "ads3"), height=60
+        )
+        self.products_layout.addWidget(top_placeholder)
         # Set currency from first product, or default to VND
         if products and 'currency' in products[0]:
             self.currency = products[0]['currency']
@@ -371,7 +376,13 @@ class CartScreen(QWidget):
             price = float(str(product_data.get('price', 0)))
             subtotal += qty * price
             count += qty
+        # --- Add placeholder at BOTTOM ---
+        bottom_placeholder = self._create_placeholder_widget(
+            AssetManager.get_gif_path("ads", "ads2"), height=50
+        )
+        self.products_layout.addWidget(bottom_placeholder)   
 
+        
         self.item_count_label.setText(f"{count} Items")
         self.summary_items_header_label.setText(f"ITEMS {count}")
         self.subtotal_label.setText(f"{self.currency} {subtotal:.2f}")
@@ -413,7 +424,27 @@ class CartScreen(QWidget):
                 debounce_timer.start()
                 callback()
         self.continue_shopping_button.clicked.connect(debounced_continue)
-        
+  
+
+    def _create_placeholder_widget(self, gif_path, height=50):
+        from PyQt5.QtGui import QMovie
+        placeholder = QLabel()
+        placeholder.setFixedHeight(height)
+        placeholder.setAlignment(Qt.AlignCenter)
+        placeholder.setStyleSheet("border-radius: 8px; background: black;")
+        placeholder.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+        movie = QMovie(gif_path)
+        placeholder.setMovie(movie)
+        movie.start()
+        def on_resize(event, lbl=placeholder, mv=movie, h=height):
+            mv.setScaledSize(QSize(lbl.width(), h))
+            QLabel.resizeEvent(lbl, event)
+
+        placeholder.resizeEvent = on_resize
+
+        return placeholder
+    
     def resizeEvent(self, event):
         super().resizeEvent(event)
         # Responsive layout

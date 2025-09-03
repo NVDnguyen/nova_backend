@@ -91,8 +91,7 @@ class SILABSUARTReader:
                 if byte == 0xFE:
                     self.rx_buffer = bytearray([byte])
                     self.rx_state = self._RX_STATE_WAIT_LENGTH
-                else:
-                    print(f"Invalid header: {hex(byte)}")
+    
 
             elif self.rx_state == self._RX_STATE_WAIT_LENGTH:
                 self.expected_len = byte
@@ -108,7 +107,9 @@ class SILABSUARTReader:
                 self.rx_buffer.append(byte)
                 if len(self.rx_buffer) >= self.expected_len + 4:
                     payload = self.rx_buffer[2:2 + self.expected_len]
-                    crc_received = self.rx_buffer[-2] | (self.rx_buffer[-1] << 8) # big-endian
+                    # crc_received = self.rx_buffer[-2] | (self.rx_buffer[-1] << 8) # big-endian
+                    crc_received = self.rx_buffer[-1] | (self.rx_buffer[-2] << 8)  # little-endian
+
                     crc_calculated = self.calculate_crc16(payload)
 
                     if crc_received == crc_calculated:

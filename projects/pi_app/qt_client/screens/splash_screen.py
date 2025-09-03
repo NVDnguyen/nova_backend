@@ -1,50 +1,19 @@
-# screens/splash_screen.py
-# Simple loader screen with GIF animation or text
-
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QMovie
+from PyQt5.QtWidgets import QApplication, QSplashScreen
+from PyQt5.QtGui import QPixmap
 
-class SplashScreen(QWidget):
-    def __init__(self, message="Loading..."):
-        super().__init__()
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
-        self.setAttribute(Qt.WA_TranslucentBackground)
+def splash_screen_init(self):
+    screen = QApplication.primaryScreen()
+    if not screen:
+        print("Error: No primary screen detected")
+        self.splash = None
+        return
 
-        layout = QVBoxLayout(self)
-        layout.setAlignment(Qt.AlignCenter)
+    screen_geom = screen.availableGeometry()
+    splash_pix = QPixmap(screen_geom.size())
+    splash_pix.fill(Qt.transparent)  
 
-        # --- Animated GIF Loader ---
-        self.loader_label = QLabel(self)
-        self.loader_label.setAlignment(Qt.AlignCenter)
-
-        self.movie = QMovie("/home/pi/icc-25-nova/projects/pi_app/qt_client/assets/img/loader.gif")
-        if not self.movie.isValid():
-            self.loader_label.setText("⏳")
-            self.loader_label.setStyleSheet("font-size: 32px;")
-        else:
-            self.loader_label.setMovie(self.movie)
-            self.movie.start()
-
-        layout.addWidget(self.loader_label)
-
-        # --- Message text ---
-        self.text_label = QLabel(message, self)
-        self.text_label.setAlignment(Qt.AlignCenter)
-        self.text_label.setStyleSheet("font-size: 16px; color: white;")
-        layout.addWidget(self.text_label)
-
-        self.setLayout(layout)
-
-    def set_message(self, message: str):
-        self.text_label.setText(message)
-
-    def start(self):
-        if self.movie and self.movie.isValid():
-            self.movie.start()
-        self.show()
-
-    def stop(self):
-        if self.movie and self.movie.isValid():
-            self.movie.stop()
-        self.hide()
+    self.splash = QSplashScreen(splash_pix)
+    self.splash.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
+    self.splash.showFullScreen()  
+    QApplication.processEvents()
