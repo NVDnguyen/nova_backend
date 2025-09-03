@@ -23,53 +23,43 @@ def _has_qt_virtual_keyboard() -> bool:
         return True
     return False
 
-from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
+from widgets.keyboard import get_keyboard
 OldQLineEdit=QLineEdit
 class VirtualKeyboardLineEdit(OldQLineEdit):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._keyboard_process = None
-        self.setAttribute(Qt.WA_InputMethodEnabled, True)
         self._use_qt_vk = _has_qt_virtual_keyboard()
         self._custom_keyboard = get_keyboard(source=self)
         self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
         self._custom_keyboard.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self._keyboard_showing = False  # Track if keyboard is being shown
-    def focusInEvent(self, a0):
-        super().focusInEvent(a0)
-        print("focused")
-    def mousePressEvent(self, event: QEvent):
+        self._keyboard_showing = False
+
+    def mousePressEvent(self, event):
         super().mousePressEvent(event)
         print("clicked")
-        print(not self._keyboard_showing)
-        print(self._custom_keyboard.isHidden)
-        print(not self._custom_keyboard.hasFocus())
-        if not self._keyboard_showing or self._custom_keyboard.isHidden or not self._custom_keyboard.hasFocus():
+        self.showKeyboard()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        # Don’t close if focus moved to the keyboard itself
+        if self._custom_keyboard and self._custom_keyboard.hasFocus():
+            return
+        # Close only if we had opened it
+        if self._custom_keyboard and self._keyboard_showing:
+            QTimer.singleShot(100, self.closeKeyboard)
+
+    def showKeyboard(self):
+        """Ensure the custom keyboard is shown."""
+        if not self._custom_keyboard.isVisible():
             self._keyboard_showing = True
             self._custom_keyboard.display(source=self)
             self._custom_keyboard.raise_()
             self._custom_keyboard.show()
 
-    def focusOutEvent(self, event: QEvent):
-        super().focusOutEvent(event)
-        # Option A: try immediate query (often works)
-        # new = QApplication.focusWidget()
-        # print("focusOutEvent immediate -> new focus:", new)
-        # super().focusOutEvent(event)
-        # Only hide keyboard if we're not currently showing it
-        # This prevents the keyboard from closing when it gains focus
-        if self._custom_keyboard.hasFocus() or self.hasFocus():
-            return
-        if self._custom_keyboard and not self._keyboard_showing:
-            self.closeKeyboard()
-        # Reset the flag after a short delay to allow keyboard to be closed normally
-        if self._keyboard_showing:
-            QTimer.singleShot(100, lambda: setattr(self, '_keyboard_showing', False))
-
     def closeKeyboard(self):
-        """Method to manually close the keyboard"""
+        """Close and reset keyboard state."""
         if self._custom_keyboard:
-            self._custom_keyboard.hide()
+            self._custom_keyboard.close()
             self._keyboard_showing = False
 from PyQt5 import QtWidgets
 QtWidgets.QLineEdit = VirtualKeyboardLineEdit
@@ -112,7 +102,7 @@ class ShoppingCartApp(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.api_client = ApiClient(base_url="http://3.89.133.123:5001", parent=self)
+        self.api_client = ApiClient(base_url=settings.API_BASE_URL, parent=self)
         # --- Data Model ---
         # This will be populated from the backend API
         self.products_in_cart = []
@@ -171,7 +161,9 @@ class ShoppingCartApp(QMainWindow):
         self.event_controller.navigateToCart.connect(self._navigate_to_cart)
         self.event_controller.showToast.connect(lambda msg: show_info_toast(self, msg))
         self.event_controller.showErrorDialog.connect(self._show_error_dialog)
-
+        self.event_controller.transactionStarted.connect(lambda : self.camera_scan_screen.stop_scanning())
+        self.event_controller.transactionCancelled.connect(lambda : self.camera_scan_screen.start_scanning())
+        self.event_controller.transactionCompleted.connect(lambda : self.camera_scan_screen.start_scanning())
         # Initialize UART system based on mode
         self.uart_instance = UartFactory.create_uart()
         self.uart_listener = UARTListener(self.uart_instance)
@@ -198,7 +190,7 @@ class ShoppingCartApp(QMainWindow):
             _uart_dev_button.clicked.connect(self._show_uart_simulation_menu)
 
         # Fetch data after UI elements are initialized
-        self.fetch_products_from_api()
+        # self.fetch_products_from_api()
 
         # --- Connect Signals to Slots (Event Handling) ---
         self.cart_screen_page.set_continue_shopping_callback(self.show_home_screen)
@@ -355,14 +347,13 @@ class ShoppingCartApp(QMainWindow):
             self.hide_loading_screen()
 
     def fetch_products_from_api(self):
-        """Fetches the initial product list from the backend API. Always allows GUI to load. Fills the cart with one of each product (quantity=1)."""
         try:
             with self.api_call_feedback(
                 loading_message="Fetching products...",
                 error_message="Could not connect to the backend server. Please check your network connection or try again later. Offline data will be used if available.",
                 error_title="Connection Error"
             ):
-                response = self.api_client.get("/api/products")
+                response = self.api_client.get("/api/cart/op")
                 products = response.json()
                 # Fill the cart with one of each product
                 self.products_in_cart = [dict(p, quantity=1) for p in products]
@@ -609,15 +600,16 @@ class ShoppingCartApp(QMainWindow):
         """Open the barcode scanning screen."""
         self.stacked_widget.setCurrentWidget(self.camera_scan_screen)
 
-    def _open_quantity_dialog(self, barcode: str, default_quantity: int):
-        """Open the quantity input dialog."""
-        dialog = QuantityDialog(barcode, default_quantity, self)
+    def _open_quantity_dialog(self, barcode: str, default_quantity: int, product_info: dict):
+        """Open the quantity input dialog with product information."""
+        dialog = QuantityDialog(barcode, default_quantity, product_info, self)
         dialog.quantityConfirmed.connect(self.event_controller.on_quantity_confirmed)
         dialog.quantityCancelled.connect(self.event_controller.on_quantity_cancelled)
         dialog.exec_()
 
     def _navigate_to_cart(self):
         """Navigate to the cart screen."""
+        self.fetch_products_from_api()
         self.show_cart_screen(self.products_in_cart)
 
     def _show_error_dialog(self, message: str):
@@ -643,6 +635,10 @@ class ShoppingCartApp(QMainWindow):
 
     def _show_uart_simulation_menu(self):
         """Show the UART simulation menu."""
+        if not hasattr(self, 'mock_uart_ui'):
+            show_error_toast(self, "Mock UART not available in production mode")
+            return
+            
         from PyQt5.QtWidgets import QMenu, QAction
         
         menu = QMenu(self)
@@ -684,14 +680,17 @@ class ShoppingCartApp(QMainWindow):
             show_error_toast(self, "Mock UART not available in production mode")
             return
         
+        # Get a valid test barcode from the event controller
+        test_barcode = self.event_controller.get_test_barcode()
+        
         if action == "add":
             if include_barcode:
-                self.mock_uart_ui.emit_valid_add("1234567890123", 1)
+                self.mock_uart_ui.emit_valid_add(test_barcode, 1)
             else:
                 self.mock_uart_ui.emit_add_with_scan_required(1)
         elif action == "remove":
             if include_barcode:
-                self.mock_uart_ui.emit_valid_remove("1234567890123", 1)
+                self.mock_uart_ui.emit_valid_remove(test_barcode, 1)
             else:
                 self.mock_uart_ui.emit_remove_with_scan_required(1)
         elif action == "invalid":

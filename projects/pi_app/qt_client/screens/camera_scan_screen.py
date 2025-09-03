@@ -328,9 +328,7 @@ class CameraScanScreen(QWidget):
                 if barcode_data != self.last_barcode:
                     self.last_barcode = barcode_data
                     self.barcode_scanned.emit(barcode_data)
-                    self.last_barcode = barcode_data
-                    # self.setText(f"Barcode scanned: {barcode_data}")
-                    self.barcode_scanned.emit(barcode_data)
+                    self.setText(f"Barcode scanned: {barcode_data}")
                     break
         except Exception as e:
             print(f"Error processing camera frame: {e}")

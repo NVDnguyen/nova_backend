@@ -50,9 +50,10 @@ class CartScreen(QWidget):
         # Top row: Continue Shopping button (left), Shopping Cart title (center), item count (right)
         top_row = QHBoxLayout()
         self.continue_shopping_button = QPushButton("← Back to Home")
+        self.continue_shopping_button.setAttribute(Qt.WA_AcceptTouchEvents, True)
         self.continue_shopping_button.setObjectName("link_button")
         self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
-        self.continue_shopping_button.setMinimumHeight(60)
+        self.continue_shopping_button.setMinimumHeight(80)
         self.continue_shopping_button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.continue_shopping_button.setStyleSheet("font-size: 20px;")
         top_row.addWidget(self.continue_shopping_button, alignment=Qt.AlignLeft)
@@ -192,14 +193,17 @@ class CartScreen(QWidget):
         barcode_layout = QHBoxLayout()
         self.barcode_input = QLineEdit()
         self.barcode_input.setPlaceholderText("Scan or enter barcode")
+
         barcode_layout.addWidget(self.barcode_input)
         scan_btn = QPushButton("Add by Barcode")
+        scan_btn.setStyleSheet("font-size: 16px; border-radius: 8px; background: #eaf6ff; border: 1.5px solid #7bb1e0;")
         scan_btn.clicked.connect(lambda: self.barcode_added.emit(self.barcode_input.text()))
         barcode_layout.addWidget(scan_btn)
+        self.scan_btn=scan_btn
         camera_btn = QPushButton()
         camera_btn.setText("Scan with Camera")
         camera_btn.setObjectName("camera_scan_button")
-        camera_btn.setStyleSheet("font-size: 16px; padding: 6px 18px; border-radius: 8px; background: #eaf6ff; border: 1.5px solid #7bb1e0;")
+        camera_btn.setStyleSheet("font-size: 16px; border-radius: 8px; background: #eaf6ff; border: 1.5px solid #7bb1e0;")
         barcode_layout.addWidget(camera_btn)
         self.camera_btn = camera_btn
         # Insert at the top of the cart panel
