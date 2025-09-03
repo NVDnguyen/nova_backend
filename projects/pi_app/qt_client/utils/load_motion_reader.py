@@ -122,7 +122,7 @@ if __name__ == "__main__":
 
     app = QApplication(sys.argv)
     
-    reader_thread = LoadMotionReader(port='/dev/ttyUSB0', baudrate=115200, log_file=None)
+    reader_thread = LoadMotionReader(port='/dev/ttyUSB1', baudrate=115200, log_file=None)
     
     def print_data(data):
         print(f"[DATA] {data}")

@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     SERIAL_BAUDRATE: int = 115200
     CAMERA_TRIGGER_PIN: int = 23  # GPIO pin to trigger camera
     CAMERA_INTERVAL_MS: int = 500  # Interval to check GPIO pin
+    PATH_UWB_LOG_FILE: str = "/home/pi/icc-25-nova/projects/pi_app/qt_client/data/uwb_log.txt"  # Path to UWB log file
+
     ANCHORS: list = [  # Add anchor positions to settings
         (0, 630),
         (5000, 5300),

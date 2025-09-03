@@ -623,7 +623,7 @@ class ShoppingCartApp(QMainWindow):
                 product = resp.json()
                 self.product_scanned = product
                 self.append_serial_output(f"Scanned product: {product['name']} (ID: {product['id']})\n")
-
+                print(f"Scanned product: {product}")
         except Exception as e:
             self.append_serial_output(f"Error fetching product: {e}\n")
 

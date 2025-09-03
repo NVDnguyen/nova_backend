@@ -20,7 +20,7 @@ import requests
 from utils.serial_reader import UWBSerialReader
 import time
 import io 
-
+import datetime
 Image.MAX_IMAGE_PIXELS = None
 
 class VirtualKeyboardLineEdit(QLineEdit):
@@ -289,7 +289,7 @@ class MapScreen(QWidget):
         raw_data = self.uwb_reader.get_latest_data()
         if not raw_data:
             return
-        
+
         # process raw
         pos = self.uwb_reader.process_data(raw_data)
         if pos is None:
@@ -301,7 +301,11 @@ class MapScreen(QWidget):
             self.position_history.pop(0)
         filtered = np.median(np.array(self.position_history), axis=0)
         x, y = filtered[0], filtered[1]
-        
+        # save data to log file    
+        from config.settings import settings
+        timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(settings.PATH_UWB_LOG_FILE, "a") as f:
+            f.write(f"{timestamp}: x={x}, y={y}\n")
         # draw TAG
         self.fpt_scatter.setData([x], [y])
         self.fpt_text.setPos(x, y)
