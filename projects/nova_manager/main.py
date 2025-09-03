@@ -243,7 +243,7 @@ def pull_updates():
         logging.error("No latest tag found, cannot sync with remote")
         return False, "No latest tag found"
     # For testing purposes, we can skip actual git operations
-    retun False, "Testing mode"
+    return False, "Testing mode"
     commands = [
         "git fetch origin --tags",
         f"git checkout {latest_tag}",

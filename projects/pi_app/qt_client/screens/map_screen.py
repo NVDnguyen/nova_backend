@@ -20,7 +20,6 @@ import requests
 from utils.serial_reader import UWBSerialReader
 import time
 import io 
-from config.settings import Settings
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -37,7 +36,12 @@ class MapScreen(QWidget):
         self.target = None
         self.fps_time = time.time()
         self.tracking_mode = False  #mode
-        
+        # Product navigation attributes
+        self.selected_product = None
+        self.product_locations = []
+        self.product_markers = []
+        self.product_texts = []  # Store text items for product names
+        self.navigation_active = False
         # Initialize pyqtgraph with safe settings for macOS
         try:
             pg.setConfigOptions(antialias=True, useOpenGL=False)
@@ -62,6 +66,8 @@ class MapScreen(QWidget):
 
         # PlotWidget
         self.plot_widget = pg.PlotWidget()
+        # self.plot_widget.hideAxis('bottom')
+        # self.plot_widget.hideAxis('left')
         self.plot_widget.setBackground('w')
         main_layout.addWidget(self.plot_widget)
 
@@ -210,15 +216,16 @@ class MapScreen(QWidget):
             self.plot_widget.setYRange(0, 5200)
 
     def on_click(self, ev):
-        """Click to show shortest path"""
+        """Handle click to show shortest path"""
         pos = ev.scenePos()
         vb = self.plot_widget.getViewBox()
         mp = vb.mapSceneToView(pos)
         x, y = mp.x(), mp.y()
-        if 0 <= x <= 5000 and 0 <= y <= 5500:
+        if 0 <= x <= 1300 and 0 <= y <= 1600:
             self.target = np.array([x, y])
             self.target_scatter.setData([x], [y])
             self.path_curve.setData([], [])
+            self.navigation_active = True
 
     def toggle_tracking_mode(self):
         if self.tracking_button.text() == "Tracking Mode":
@@ -229,32 +236,32 @@ class MapScreen(QWidget):
             self.tracking_button.setText("Tracking Mode")
     
     def start_tracking(self):
-        """tracking mode"""
+        """Start tracking mode"""
         if self.uwb_reader is None:
-            self.uwb_reader = UWBSerialReader(port=Settings.UWB_PORT, baudrate=115200)
+            self.uwb_reader = UWBSerialReader(port='/dev/ttyACM0', baudrate=115200)
         
         if not self.uwb_reader.start_reading():
             QMessageBox.warning(self, "Connection Error", "Could not connect to UWB device.")
             self.tracking_button.setText("Tracking Mode")
             return
         
-        # Show
+        # Show tracking elements
         self.fpt_scatter.show()
         self.trail_curve.show()
         self.fpt_text.show()
         
-        # reset history cor
+        # Reset position history
         self.position_history = []
         self.trail_history = []
         
         self.tracking_mode = True
 
     def stop_tracking(self):
-        """Dừng tracking"""
+        """Stop tracking mode"""
         if self.uwb_reader:
             self.uwb_reader.stop_reading()
         
-        # hide
+        # Hide tracking elements
         self.fpt_scatter.hide()
         self.trail_curve.hide()
         self.fpt_text.hide()
@@ -262,7 +269,7 @@ class MapScreen(QWidget):
         self.tracking_mode = False
 
     def update_plot(self):
-        """Cập nhật vị trí tag"""
+        """Update tag position and navigation path"""
         if not self.tracking_mode or not self.uwb_reader or not self.uwb_reader.is_reading:
             return
         
@@ -270,36 +277,47 @@ class MapScreen(QWidget):
         if not raw_data:
             return
         
-        # process raw
+        # Process raw data
         pos = self.uwb_reader.process_data(raw_data)
         if pos is None:
             return
         
-        # Median filter
+        # Apply median filter for smoothing
         self.position_history.append(pos)
-        if len(self.position_history) > 60:
+        if len(self.position_history) > 100:
             self.position_history.pop(0)
         filtered = np.median(np.array(self.position_history), axis=0)
         x, y = filtered[0], filtered[1]
         
-        # draw TAG
+        # Update TAG position
         self.fpt_scatter.setData([x], [y])
         self.fpt_text.setPos(x, y)
         
-        # draw trail
+        # Update trail
         self.trail_history.append(filtered)
-        if len(self.trail_history) > 50:
+        if len(self.trail_history) > 200:
             self.trail_history.pop(0)
         trail = np.array(self.trail_history)
         self.trail_curve.setData(trail[:,0], trail[:,1])
         
-        # Vdraw shortest path
-        if self.target is not None:
-            lx = [x, self.target[0]]
-            ly = [y, self.target[1]]
-            self.path_curve.setData(lx, ly)
+        # Draw navigation path if active
+        if self.navigation_active and self.target is not None:
+            # Calculate distance to target
+            distance = np.sqrt((x - self.target[0])**2 + (y - self.target[1])**2)
+            
+            # Disable navigation if distance is less than 1 meter (assuming 100 pixels = 1 meter)
+            if distance < 500:
+                self.path_curve.setData([], [])
+                self.navigation_active = False
+                # Optionally show a message
+                QMessageBox.information(self, "Navigation", "You have reached your destination!")
+            else:
+                # Draw path to target
+                lx = [x, self.target[0]]
+                ly = [y, self.target[1]]
+                self.path_curve.setData(lx, ly)
         
-        # FPS
+        # Update FPS
         now = time.time()
         fps = 1.0 / (now - self.fps_time)
         self.fps_time = now
@@ -340,11 +358,41 @@ class MapScreen(QWidget):
         # Position the suggestions list globally under the search bar
         search_bar_geom = self.search_bar.geometry()
         global_pos = self.search_bar.mapToGlobal(QPoint(0, search_bar_geom.height()))
-        width = search_bar_geom.width()
+        
+        # auto width height
+        max_text_width = self.suggestions_list.sizeHintForColumn(0) + 10
+        width = max(search_bar_geom.width(), max_text_width, 300)
+
         row_height = self.suggestions_list.sizeHintForRow(0) or 24
         visible_count = min(self.suggestions_list.count(), 6)
-        height = row_height * visible_count + 4
+        height = row_height * visible_count + 10
+        
         self.suggestions_list.setGeometry(global_pos.x(), global_pos.y(), width, height)
+        self.suggestions_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.suggestions_list.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.suggestions_list.setStyleSheet("""
+            QListWidget {
+                font-size: 18px; 
+                border-radius: 8px; 
+                border: 2px solid #ddd; 
+                background: #fafbfc; 
+                min-width: 120px; 
+                min-height: 40px;
+            }
+            QScrollBar:vertical {
+                width: 30ccpx;         
+                margin: 2px 0 2px 0;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical {
+                background: #bbb;
+                border-radius: 4px;
+                min-height: 20px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0;  /* bỏ nút mũi tên trên dưới */
+            }
+        """)
 
     def on_suggestion_clicked(self, item):
         self.suggestions_list.hide()  # Hide after selection
@@ -357,51 +405,71 @@ class MapScreen(QWidget):
                 self.product_details = product
                 self.product_locations = product.get("location", [])
                 self.update_map_with_locations()
+                
+                # Set navigation to the first product location
+                if self.product_locations:
+                    # Use the first location for navigation
+                    loc = self.product_locations[0]
+                    x = loc.get("x", 0)
+                    y = loc.get("y", 0)
+                    self.target = np.array([x, y])
+                    self.target_scatter.setData([x], [y])
+                    self.navigation_active = True
         except Exception as e:
-            pass
+            print(f"Error getting product location: {e}")
 
     def show_product_details_popup(self, product):
-        currency = product.get('currency', 'VND')
         details = f"Name: {product.get('name', '')}\n"
         details += f"Subtitle: {product.get('subtitle', '')}\n"
-        details += f"Price: {product.get('price', '')} {currency} / {product.get('unit', '')}\n"
+        details += f"Price: {product.get('price', '')} {product.get('unit', '')}\n"
         details += f"Quantity: {product.get('quantity', '')}\n"
         QMessageBox.information(self, "Product Details", details)
 
-    def update_marker_animation(self):
-        self.animation_phase = (self.animation_phase + 1) % 24  # 24 frames per loop
-        self.update_map_with_locations()
-
     def update_map_with_locations(self):
-        # tick point
+        # Show product locations as markers
         if not self.product_locations:
             return
         
-        # delete old point
+        # Remove old markers and text
         if hasattr(self, 'product_markers'):
             for marker in self.product_markers:
                 self.plot_widget.removeItem(marker)
         
-        self.product_markers = []
+        if hasattr(self, 'product_texts'):
+            for text in self.product_texts:
+                self.plot_widget.removeItem(text)
         
-        # new tick point
+        self.product_markers = []
+        self.product_texts = []
+        
+        # Add new markers for each product location
         for loc in self.product_locations:
             x = loc.get("x", 0)
             y = loc.get("y", 0)
             
-            # marker
+            # Create marker
             marker = pg.ScatterPlotItem([x], [y], size=20, symbol='s', 
                                         brush=pg.mkBrush(QColor(255, 0, 0, 200)),
                                         pen=pg.mkPen(QColor(0, 0, 0)))
             self.plot_widget.addItem(marker)
             self.product_markers.append(marker)
+            
+            # Create text label for product name
+            text_item = pg.TextItem(
+                text=self.selected_product, 
+                color=pg.mkColor('blue'),
+                anchor=(0.5, 1.5)  # Position text above the marker
+            )
+            text_item.setPos(x, y)
+            self.plot_widget.addItem(text_item)
+            self.product_texts.append(text_item)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # floating bar
+        # Reposition floating bar
         margin = 10
         self.floating_bar.move(margin, margin)
-        # resize width
+        # Resize width
         parent_width = self.width()
         max_width = min(420, parent_width - 2 * margin)
         self.floating_bar.setFixedWidth(max_width)

@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 class Settings(BaseSettings):
     API_BASE_URL: str = os.getenv("API_BASE_URL", "http://100.98.21.19:5000")
-    WEBCAM_PORT: str = "/dev/video0"  # Update to your webcam device
+    WEBCAM_PORT: str = "/dev/video0"  # webcam device
     UWB_PORT: str = "/dev/ttyACM0"  #  UWB device
     SERIAL_PORT: str = "/dev/ttyUSB0"  # xG26 port
     SERIAL_BAUDRATE: int = 115200

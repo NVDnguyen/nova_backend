@@ -81,7 +81,7 @@ from PyQt5.QtCore import pyqtSlot, Qt, QTimer, QThreadPool
 
 # Import the UI definition and stylesheet
 from utils.api_client import ApiClient
-from utils.serial_controller import SerialReaderThread, SerialWriterThread
+from utils.load_motion_reader import LoadMotionReader
 from config.settings import settings
 from config.stylesheet import STYLESHEET
 from screens.home_screen import HomeScreen
@@ -207,22 +207,7 @@ class ShoppingCartApp(QMainWindow):
 
         # 9. Setup serial threads
         print_progress(9, steps[8])
-        self.serial_thread = SerialReaderThread(
-            port=settings.SERIAL_PORT,
-            baudrate=settings.SERIAL_BAUDRATE
-        )
-        self.serial_thread.new_data_received.connect(self.append_serial_output)
-        self.serial_thread.error_occurred.connect(self.append_serial_output)
-        self.serial_thread.finished_signal.connect(self.on_serial_thread_finished)
-        self.serial_thread.start()
-
-        self.serial_writer = SerialWriterThread(
-            port=settings.SERIAL_PORT,
-            baudrate=settings.SERIAL_BAUDRATE
-        )
-        self.serial_writer.write_success.connect(lambda msg: self.append_serial_output(f"[WRITE SUCCESS] {msg}\n"))
-        self.serial_writer.error_occurred.connect(lambda msg: self.append_serial_output(f"[WRITE ERROR] {msg}\n"))
-        self.serial_writer.start()      
+         
         
         
 
