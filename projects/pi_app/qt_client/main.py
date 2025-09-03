@@ -194,8 +194,8 @@ class ShoppingCartApp(QMainWindow):
         self.camera_scan_screen.manual_entry_requested.connect(self._on_manual_entry_requested)
 
         # Connect Home Screen UART simulation button (only in dev mode)
-        if settings.MODE == "dev":
-            self.home_screen.uart_simulate_button.clicked.connect(self._show_uart_simulation_menu)
+        if (_uart_dev_button := getattr(self.home_screen,"uart_simulate_button")):
+            _uart_dev_button.clicked.connect(self._show_uart_simulation_menu)
 
         # Fetch data after UI elements are initialized
         self.fetch_products_from_api()
@@ -675,8 +675,8 @@ class ShoppingCartApp(QMainWindow):
         menu.addAction(invalid_event)
         
         # Show menu at button position
-        button = self.home_screen.uart_simulate_button
-        menu.exec_(button.mapToGlobal(button.rect().bottomLeft()))
+        if (button := getattr(self.home_screen,"uart_simulate_button")):
+            menu.exec_(button.mapToGlobal(button.rect().bottomLeft()))
 
     def _simulate_uart_event(self, action: str, include_barcode: bool):
         """Simulate a UART event."""
