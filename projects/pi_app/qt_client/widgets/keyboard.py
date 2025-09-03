@@ -232,14 +232,14 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
         # Center bottom by default
         screen = QtWidgets.QApplication.primaryScreen()
         screen_geom = screen.availableGeometry()
-        keyboard_width = self.width() if self.width() > 0 else screen_geom.width()//4
-        keyboard_height = self.height() if self.height() > 0 else screen_geom.height()//4
+        keyboard_width = screen_geom.width()//4
+        keyboard_height = screen_geom.height()//4
         self.setFixedWidth(keyboard_width)
         self.setFixedHeight(keyboard_height)
         print(keyboard_width,keyboard_height)
         print(screen_geom.width(),screen_geom.height())
         x_pos = max((screen_geom.width() - keyboard_width) // 2,0)
-        y_pos = max(screen_geom.height() - keyboard_height - 20,0)
+        y_pos = max(screen_geom.height() - keyboard_height,0)
         self.x_pos = x_pos
         self.y_pos = y_pos
 
@@ -487,13 +487,21 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
 
     def resizeEvent(self, event):
         # Make everything relative to keyboard size
-        self.keyboard_width = self.width()
-        self.keyboard_height = self.height()
+        screen = QtWidgets.QApplication.primaryScreen()
+        screen_geom = screen.availableGeometry()
+        self.keyboard_width = screen_geom.width()//2
+        self.keyboard_height = screen_geom.height()//2
+        x_pos = max((screen_geom.width() - self.keyboard_width) // 2,0)
+        y_pos = max(screen_geom.height() - self.keyboard_height,0)
+        self.x_pos = x_pos
+        self.y_pos = y_pos
+        self.setFixedWidth(self.keyboard_width)
+        self.setFixedHeight(self.keyboard_height)
         # Calculate button sizes
         self.btn_height = int(self.keyboard_height / 10)
-        self.btn_width = int(self.keyboard_width / 25)
-        self.space_width = int(self.keyboard_width * 0.3)
-        self.enter_width = int(self.keyboard_width /25*3)
+        self.btn_width = int(self.keyboard_width // 40)
+        self.space_width = int(self.btn_width * 10)
+        self.enter_width = int(self.btn_width *2)
         self.sym_width=int(self.keyboard_width /25*2)
         self.border_width = int(self.btn_width*0.1)
         self.font_size = max(2, min(int(self.btn_height * 0.8),int(self.btn_width * 0.7)))
@@ -502,28 +510,28 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
                 button = self.array_buttons[lineIndex][keyIndex]
                 if isinstance(button, KeyButton):
                     if key in (' '):
-                        button.setMinimumWidth(self.space_width)
-                        button.setMaximumWidth(self.space_width)
-                        button.setMinimumHeight(self.btn_height)
-                        button.setMaximumHeight(self.btn_height)
+                        # button.setMinimumWidth(self.space_width)
+                        # button.setMaximumWidth(self.space_width)
+                        # button.setMinimumHeight(self.btn_height)
+                        # button.setMaximumHeight(self.btn_height)
                         button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.space_width}px; max-width: {self.space_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
                     elif key in ('  '):
-                        button.setMinimumWidth(self.enter_width)
-                        button.setMaximumWidth(self.enter_width)
-                        button.setMinimumHeight(self.btn_height)
-                        button.setMaximumHeight(self.btn_height)
+                        # button.setMinimumWidth(self.enter_width)
+                        # button.setMaximumWidth(self.enter_width)
+                        # button.setMinimumHeight(self.btn_height)
+                        # button.setMaximumHeight(self.btn_height)
                         button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.enter_width}px; max-width: {self.enter_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
                     elif key in ('Sym',):
-                        button.setMinimumWidth(self.sym_width)
-                        button.setMaximumWidth(self.sym_width)
-                        button.setMinimumHeight(self.btn_height)
-                        button.setMaximumHeight(self.btn_height)
+                        # button.setMinimumWidth(self.sym_width)
+                        # button.setMaximumWidth(self.sym_width)
+                        # button.setMinimumHeight(self.btn_height)
+                        # button.setMaximumHeight(self.btn_height)
                         button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.sym_width}px; max-width: {self.sym_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
                     else:
-                        button.setMinimumWidth(self.btn_width)
-                        button.setMaximumWidth(self.btn_width)
-                        button.setMinimumHeight(self.btn_height)
-                        button.setMaximumHeight(self.btn_height)
+                        # button.setMinimumWidth(self.btn_width)
+                        # button.setMaximumWidth(self.btn_width)
+                        # button.setMinimumHeight(self.btn_height)
+                        # button.setMaximumHeight(self.btn_height)
                         button.setStyleSheet(f"QPushButton {{font-size: {self.font_size}px; font-family: Noto Sans CJK JP; min-width: {self.btn_width}px; max-width: {self.btn_width}px; min-height: {self.btn_height}px; max-height: {self.btn_height}px; border: {self.border_width}px solid #8f8f91; border-radius: 8px; background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 #f6f7fa, stop: 1 #dadbde);}}\nQPushButton:pressed {{background-color: rgb(29, 150, 255);}}")
         event.accept()
 
@@ -575,8 +583,7 @@ def get_keyboard(source, x_pos=None, y_pos=None, parent=None):
     if x_pos is None or y_pos is None:
             screen = QtWidgets.QApplication.primaryScreen()
             screen_geom = screen.availableGeometry()
-            x_pos=0
-            y_pos=0
+
     if keyboard:
         w = keyboard
         if parent is not None and w.parent() != parent:

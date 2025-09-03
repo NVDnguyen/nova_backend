@@ -50,6 +50,7 @@ class CartScreen(QWidget):
         # Top row: Continue Shopping button (left), Shopping Cart title (center), item count (right)
         top_row = QHBoxLayout()
         self.continue_shopping_button = QPushButton("← Back to Home")
+        self.continue_shopping_button.setAttribute(Qt.WA_AcceptTouchEvents, True)
         self.continue_shopping_button.setObjectName("link_button")
         self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
         self.continue_shopping_button.setMinimumHeight(60)

@@ -23,13 +23,13 @@ def _has_qt_virtual_keyboard() -> bool:
         return True
     return False
 
-from widgets.keyboard import get_keyboard,_AlphaNeumericVirtualKeyboard
+from widgets.keyboard import get_keyboard
 OldQLineEdit=QLineEdit
 class VirtualKeyboardLineEdit(OldQLineEdit):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._keyboard_process = None
-        self.setAttribute(Qt.WA_InputMethodEnabled, True)
+        # self.setAttribute(Qt.WA_InputMethodEnabled, True)
         self._use_qt_vk = _has_qt_virtual_keyboard()
         self._custom_keyboard = get_keyboard(source=self)
         self._custom_keyboard.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)

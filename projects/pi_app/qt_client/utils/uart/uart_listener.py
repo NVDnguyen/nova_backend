@@ -193,7 +193,6 @@ class UARTListener(QThread):
     def _run_real_uart(self):
         """Run with real UART hardware."""
         import serial
-        import time
         
         self.logger.info(f"UART Listener connecting to {self.uart.port} at {self.uart.baudrate} baud")
         
@@ -318,15 +317,6 @@ class UARTListener(QThread):
         with QMutexLocker(self._mutex):
             self._running = False
     
-    def inject_mock_event(self, event_data: Dict[str, Any]):
-        """Inject a mock event (for testing purposes)."""
-        if self._mock_mode and self._is_running():
-            self.logger.debug(f"Injecting mock UART event: {event_data}")
-            self.uartEventReceived.emit(event_data)
-        else:
-            self.logger.warning("Cannot inject mock event: not in mock mode or not running")
-
-
 class UARTWriter:
     """
     UART Writer for sending commands to the hardware.
