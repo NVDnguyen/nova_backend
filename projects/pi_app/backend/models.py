@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field, model_validator, EmailStr
 from datetime import datetime
 
 
-# This model represents the core, shared data of a product
 class ProductBase(BaseModel):
     name: str
     subtitle: str
