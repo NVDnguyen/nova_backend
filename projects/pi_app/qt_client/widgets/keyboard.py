@@ -541,7 +541,7 @@ class _AlphaNeumericVirtualKeyboard(QWidget):
 
     def mousePressEvent(self, event):
         is_inside=self.rect().contains(event.pos())
-        if not is_inside and not self.childAt(event.pos()):
+        if not is_inside:
             self._outside_pos=True
         if event.button() & QtCore.Qt.LeftButton:
             # record the press position but don't immediately start dragging
