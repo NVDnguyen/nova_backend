@@ -58,10 +58,11 @@ class LoadMotionReader(QThread):
 
                         # Check state change
                         state = packet.get("state")
+                        weight = packet.get("weight", 0)
                         if state is not None and state != self._last_state:
                             self._last_state = state
                             if self._state_callback:
-                                self._state_callback(state)
+                                self._state_callback(state,weight)
 
                         # Log to file nếu log_file được bật
                         if self.log_file:

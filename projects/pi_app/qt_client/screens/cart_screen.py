@@ -28,13 +28,7 @@ class CartScreen(QWidget):
         self.is_animating = False   # Track if animation is in progress
         self.init_ui()    
         self.camera_auto = None 
-        self.last_item_count = 0
-        self.item_count = 0
-        self.error_count = 0
-        self.load_motion_reader = LoadMotionReader(port=settings.SERIAL_PORT) 
-        self.load_motion_reader.register_state_callback(self._on_load_motion_state_change)
-        self.load_motion_reader.start()
-             
+
     
     def init_ui(self):
         self.main_layout = QBoxLayout(QBoxLayout.LeftToRight, self)
@@ -327,14 +321,7 @@ class CartScreen(QWidget):
             child = self.products_layout.takeAt(i)
             if child.widget():
                 child.widget().deleteLater()
-    
-    def _on_load_motion_state_change(self, state: int):
-        # check item count change
-        item_count_changed = self.item_count - self.last_item_count
-        if state == 1: # add    
-            if item_count_changed <= 0: # no change detected
-                # show notification
-                self.error_count += 1
+
 
     def set_camera_scan_callback(self, callback):
         debounce_timer = QTimer()  
@@ -394,7 +381,6 @@ class CartScreen(QWidget):
         self.cart_panel.repaint()
         self.update()
         self.repaint()
-        self.item_count = count
 
 
 

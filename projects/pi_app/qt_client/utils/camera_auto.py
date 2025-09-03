@@ -23,7 +23,7 @@ class CameraAuto:
     
     def check_gpio(self):
         if self.is_gpio_high():
-            print("GPIO HIGH -> Turn on camera")
+            # print("GPIO HIGH -> Turn on camera")
             self.camera_callback() 
 
 

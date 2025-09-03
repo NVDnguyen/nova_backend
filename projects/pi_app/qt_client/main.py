@@ -207,15 +207,22 @@ class ShoppingCartApp(QMainWindow):
 
         # 9. Setup serial threads
         print_progress(9, steps[8])
-         
+        self.state_last = 0
+        self.state_current = 0
+        self.weight = 0.0
+        self.product_scanned = None
+        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT)
+        self.serial_thread.register_state_callback(self._on_serial_state_change)
+        self.serial_thread.start()
+        
         
         
 
         
         # 10. Finalize
         print_progress(10, steps[9])
-        from utils import webcam_auto
-        webcam_auto.set_webcam_focus(device=settings.WEBCAM_PORT, focus_value=200)
+        from utils import webcam_config
+        webcam_config.set_webcam_focus(device=settings.WEBCAM_PORT, focus_value=200)
         self.show_login_screen()
         self.showFullScreen()
         
@@ -462,7 +469,8 @@ class ShoppingCartApp(QMainWindow):
         except Exception as e:
             import traceback
             print(traceback.format_exc())
-
+                    
+        
     def open_camera_scan_screen(self):
         if hasattr(self, "camera_screen") and self.camera_screen is not None:
             if self.stacked_widget.currentWidget() == self.camera_screen:
@@ -570,7 +578,34 @@ class ShoppingCartApp(QMainWindow):
             else:
                 logging.warning(f"Unknown login attempt type: {login_type}")
         logging.info(f"Login attempt exited. Type: {login_type}")
-
+        
+    def _on_serial_state_change(self, state: int, weight: float):
+        """Handle state changes from the serial thread."""
+        
+        # self.state_current = state
+        # self.weight = weight
+        # # state_map = {
+        # #     0: "Unknown",
+        # #     1: "Added",
+        # #     2: "Removed",
+        # # }
+        # if self.state_current == 1 and self.product_scanned is not None: # add
+        #     for p in self.products_in_cart:
+        #         if p['id'] == product_scanned['id']:
+        #             p['quantity'] += 1
+        #             break
+        #     else:
+        #         product_scanned['quantity'] = 1
+        #         self.products_in_cart.append(product_scanned)
+        #     self.cart_screen_page.set_cart_products(self.products_in_cart)
+        #     self.update_totals()
+        #     self.product_scanned = None
+        # elif self.state_current in [0,2] and self.product_scanned is not None: # remove
+        #     handle_product_removed(self, self.product_scanned['id']) 
+        #     self.product_scanned = None
+        # elif self.state_current == 1 and self.product_scanned is None: # add without scan barcode
+        #     self.append_serial_output(f"Weight added: {weight}g, but no product scanned.\n")
+        
     def handle_barcode_scanned(self, barcode):
         """Handle barcode scanned from CartScreen, fetch product, and add to cart with API context manager."""
         if not barcode:
@@ -586,16 +621,9 @@ class ShoppingCartApp(QMainWindow):
                     self.append_serial_output(f"Barcode {barcode} not found.\n")
                     return
                 product = resp.json()
-                # Check if already in cart
-                for p in self.products_in_cart:
-                    if p['id'] == product['id']:
-                        p['quantity'] += 1
-                        break
-                else:
-                    product['quantity'] = 1
-                    self.products_in_cart.append(product)
-                self.cart_screen_page.set_cart_products(self.products_in_cart)
-                self.update_totals()
+                self.product_scanned = product
+                self.append_serial_output(f"Scanned product: {product['name']} (ID: {product['id']})\n")
+
         except Exception as e:
             self.append_serial_output(f"Error fetching product: {e}\n")
 
@@ -626,9 +654,9 @@ class MyApplication(QApplication):
     def notify(self, receiver, event):
         self.t.start()
         ret = QApplication.notify(self, receiver, event)
-        if(self.t.elapsed() > 10):
-            print(f"processing event type {event.type()} for object {receiver.objectName()} " 
-                  f"took {self.t.elapsed()}ms")
+        # if(self.t.elapsed() > 10):
+            # print(f"processing event type {event.type()} for object {receiver.objectName()} " 
+            #       f"took {self.t.elapsed()}ms")
         return ret
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)
