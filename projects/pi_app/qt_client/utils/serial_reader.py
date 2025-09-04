@@ -61,8 +61,8 @@ class UWBSerialReader:
                 if line and '=' in line:
                     self.data_queue.put(line)
             except Exception as e:
-                if "timed out" not in str(e):
-                    print(f"Serial read error: {e}")
+                # if "timed out" not in str(e):
+                #     print(f"Serial read error: {e}")
                 time.sleep(0.01)
 
     def get_latest_data(self):

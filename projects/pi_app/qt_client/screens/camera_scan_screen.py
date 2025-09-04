@@ -71,6 +71,9 @@ class CameraScanScreen(QWidget):
         self.last_barcode = None  # Track last scanned barcode
         self._cam_worker = None
         self.init_ui()
+        self._last_scan_time = 0
+        self._scan_cooldown_ms = 800
+
 
     def init_ui(self):
         layout = QVBoxLayout(self)
@@ -162,28 +165,33 @@ class CameraScanScreen(QWidget):
     def _on_frame_from_worker(self, frame):
         """Handle incoming BGR frames from the worker (runs in GUI thread via signal)."""
         try:
-            # decode barcodes (keeps behaviour similar to previous update_frame)
+            import time
             barcodes = pyzbar.decode(frame)
-            found_new = False
+            current_time = int(time.time() * 1000) 
             for barcode in barcodes:
                 barcode_data = barcode.data.decode("utf-8")
                 (x, y, w, h) = barcode.rect
                 cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 0), 2)
-                cv2.putText(frame, barcode_data, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
-                if barcode_data != self.last_barcode:
+                cv2.putText(frame, barcode_data, (x, y - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+                
+                # chỉ emit barcode nếu đã qua cooldown
+                if barcode_data != self.last_barcode and \
+                (current_time - self._last_scan_time) > self._scan_cooldown_ms:
                     self.last_barcode = barcode_data
+                    self._last_scan_time = current_time
                     self.barcode_scanned.emit(barcode_data)
-                    found_new = True
 
-            # convert and display
+            # convert frame to QPixmap
             rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             h, w, ch = rgb_image.shape
             bytes_per_line = ch * w
             qt_image = QImage(rgb_image.data, w, h, bytes_per_line, QImage.Format_RGB888)
-            scaled_pixmap = QPixmap.fromImage(qt_image).scaled(self.camera_frame.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            scaled_pixmap = QPixmap.fromImage(qt_image).scaled(
+                self.camera_frame.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
             self.camera_frame.setPixmap(scaled_pixmap)
         except Exception as e:
-            # On unexpected error, stop worker and show message
             self._on_camera_error(f"Frame handling error: {e}")
 
     def _on_camera_error(self, message):

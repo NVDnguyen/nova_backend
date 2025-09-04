@@ -94,6 +94,7 @@ from widgets.toast_widget import show_info_toast, show_success_toast, show_warni
 from screens.splash_screen import splash_screen_init
 from utils.event_controller import EventController
 from PyQt5.QtCore import pyqtSignal
+from utils.product import Product
 class ShoppingCartApp(QMainWindow):
     serial_state_changed = pyqtSignal(int, float, float)  # weight, last_stable_weight, state
     def __init__(self):
@@ -158,8 +159,6 @@ class ShoppingCartApp(QMainWindow):
         print_progress(4, steps[3])
         self.cart_screen_page = CartScreen()
         self.stacked_widget.addWidget(self.cart_screen_page)
-        from utils import webcam_config
-        webcam_config.set_webcam_focus(device=settings.WEBCAM_PORT, focus_value=200)
 
         # 5. Create Auth Screen
         print_progress(5, steps[4])
@@ -186,6 +185,7 @@ class ShoppingCartApp(QMainWindow):
         self.home_screen.set_view_cart_callback(lambda: self.show_cart_screen(self.products_in_cart))
         self.home_screen.set_login_button_callback(self._on_login_button_clicked)
         self.cart_screen_page.set_checkout_callback(self.handle_checkout_initiation)
+        self.cart_screen_page.set_refresh_callback(self.handle_refresh_data)
         self.cart_screen_page.quantity_changed.connect(self.handle_quantity_changed)
         self.cart_screen_page.product_removed.connect(self.handle_product_removed)
         self.cart_screen_page.barcode_added.connect(self.handle_barcode_scanned)
@@ -210,6 +210,7 @@ class ShoppingCartApp(QMainWindow):
         
         self.is_request_in_progress = False
         self.last_scanned_barcode = None
+        self.remove_signal = False
         self.last_scan_time = 0
         self.scan_cooldown_ms = 1500
         # 9. Setup serial threads
@@ -275,7 +276,7 @@ class ShoppingCartApp(QMainWindow):
     @pyqtSlot(str, str, str)
     def on_login_success(self, identity, role, message):
         self.hide_loading_screen()
-        self.append_serial_output(f"{message} Identity: {identity}, Role: {role}.\n")
+        print(f"{message} Identity: {identity}, Role: {role}.\n")
         self.auth_screen.clear_inputs()
         QTimer.singleShot(100, self.fetch_products_from_api) # Refresh products after login
         self.show_home_screen()
@@ -284,7 +285,7 @@ class ShoppingCartApp(QMainWindow):
     def on_login_failure(self, error_message):
         logging.warning(f"on_login_failure called with error_message: {error_message}")
         self.hide_loading_screen()
-        self.append_serial_output(f"Authentication failed: {error_message}\n")
+        print(f"Authentication failed: {error_message}\n")
         self.show_error_dialog(
             "Login failed. Please check your credentials, card, or network connection and try again.",
             title="Login Failed",
@@ -294,13 +295,13 @@ class ShoppingCartApp(QMainWindow):
 
     @pyqtSlot()
     def on_logout_success(self):
-        self.append_serial_output("Logged out successfully.\n")
+        print("Logged out successfully.\n")
         QMessageBox.information(self, "Logout", "You have been logged out.")
         self.show_login_screen()
 
     @pyqtSlot(str)
     def on_api_error(self, error_message):
-        self.append_serial_output(f"API Error: {error_message}\n")
+        print(f"API Error: {error_message}\n")
         self.show_error_dialog(
             "A server or network error occurred. Please try again.",
             title="API Error",
@@ -310,7 +311,7 @@ class ShoppingCartApp(QMainWindow):
 
     @pyqtSlot()
     def on_token_refresh_needed(self):
-        self.append_serial_output("Access token expired. Attempting to refresh...\n")
+        print("Access token expired. Attempting to refresh...\n")
 
     def on_tokens_set(self, identity, role):
         # Move to home screen when tokens are set
@@ -441,10 +442,12 @@ class ShoppingCartApp(QMainWindow):
         qr_dialog = QRPaymentDialog(order_id, qr_svg,self.api_client,parent=self)
         result = qr_dialog.exec_()     
         if result == QDialog.Accepted:
-            self._show_thankyou(bill)
+            self.handle_product_clear()
             from utils.ble_trigger import trigger_checkout
-            trigger_checkout()
-            show_success_toast(self, "Payment successful!")          
+            trigger_checkout(error_count=0)
+            show_success_toast(self, "Payment successful!") 
+            self.show_home_screen()
+         
 
     def _show_thankyou(self, bill):
         from screens.thanks_screen import ThankYouScreen
@@ -518,6 +521,8 @@ class ShoppingCartApp(QMainWindow):
     def closeEvent(self, event):
         """Ensure the serial thread is stopped cleanly when the application closes."""
         print("Closing application, stopping serial thread...")
+        import RPi.GPIO as GPIO
+        GPIO.cleanup()
         self.serial_thread.stop()
         self.serial_thread.wait() # Wait for the thread to finish
         super().closeEvent(event)
@@ -609,6 +614,10 @@ class ShoppingCartApp(QMainWindow):
         - last_stable_weight: weight when state was last 0
         """
         from widgets.blocked_dialog import BlockedDialog
+        if self.product_scanned is not None:
+            print(f"_handle_serial_state_change_gui {self.product_scanned['name']} : {state}")
+        else:
+            print(f"_handle_serial_state_change_gui = None: {state}")
 
         self.weight = weight
 
@@ -631,18 +640,19 @@ class ShoppingCartApp(QMainWindow):
                     p['quantity'] += 1
                     found = True
                     break
+                
             if not found:
-                self.product_scanned['quantity'] = 1
-                self.products_in_cart.append(self.product_scanned)
-            self.cart_screen_page.set_cart_products(self.products_in_cart)
+                self.product_scanned['quantity'] = 1            
+                self.products_in_cart.append(self.product_scanned)              
+                
+            self.cart_screen_page.set_cart_products(self.products_in_cart)                
             self.update_totals()
-            self.product_scanned = None
+            self.product_scanned = None  
+            self.cart_screen_page.set_cart_status("")
 
-        elif state==2 and self.product_scanned is not None:  # normal remove
-            show_info_toast(self, f"-- Removed from cart: {self.product_scanned['name']}")
-            self.cart_screen_page.remove_product(self.product_scanned['id'])
-            self.update_totals()
-            self.product_scanned = None
+        elif state == 2:  # normal remove
+            self.remove_signal = True
+            show_info_toast(self, f"User removed from cart")
 
         elif state == 1 and self.product_scanned is None:  # add without scanning barcode
             self.block_ui = True
@@ -650,9 +660,12 @@ class ShoppingCartApp(QMainWindow):
             # Show custom modal dialog
             self.block_dialog = BlockedDialog(message="Warning! Unscanned product detected!")
             self.block_dialog.exec_() 
+      
+            
         
     def handle_barcode_scanned(self, barcode):
         from PyQt5.QtCore import QDateTime
+        self.show_cart_screen(self.products_in_cart)
         """Handle barcode scanned from CartScreen, fetch product, and add to cart with API context manager."""
         if not barcode or self.is_request_in_progress:
             return
@@ -674,33 +687,27 @@ class ShoppingCartApp(QMainWindow):
                 resp = self.api_client.get(f"/api/products/barcode/{barcode}")
                 if resp.status_code != 200:
                     show_error_toast(self, f"Product not found for barcode: {barcode}")
-                    self.show_cart_screen(self.products_in_cart)
                     return
 
                 product = resp.json()
                 self.product_scanned = product
-                 # Check if product already in cart
-                # found = False
-
-                # for p in self.products_in_cart:
-                #     if p['id'] == product['id']:
-                #         p['quantity'] += 1
-                #         found = True
-                #         break
-
-                # if not found:
-                #     product['quantity'] = 1
-                #     self.products_in_cart.append(product)                      
-
-                # self.cart_screen_page.set_cart_products(self.products_in_cart)
-                # self.update_totals()
+                if not hasattr(self, 'product_tmp') or not isinstance(self.product_tmp, QLabel):
+                    self.cart_screen_page.set_cart_status(self.product_scanned['name'])
+                if self.remove_signal:
+                    show_info_toast(self, f"-- Removed from cart: {self.product_scanned['name']}")
+                    self.handle_quantity_changed(self.product_scanned['id'],-1)             
+                    self.product_scanned = None
+                    if not hasattr(self, 'product_tmp') or not isinstance(self.product_tmp, QLabel):
+                        self.cart_screen_page.set_cart_status("")
+                    self.remove_signal = False
+   
                 
                 # show success toast
                 show_success_toast(self, f"Scanned: {product['name']}")
-                self.show_cart_screen(self.products_in_cart)
+               
 
         except Exception as e:
-            self.append_serial_output(f"Error fetching product: {e}\n")
+            print(f"Error fetching product: {e}\n")
         finally:
             self.is_request_in_progress = False
 
@@ -723,6 +730,25 @@ class ShoppingCartApp(QMainWindow):
         self.cart_screen_page.set_cart_products(self.products_in_cart)
         self.update_totals()
         
+    def handle_product_clear(self):
+        self.products_in_cart = []
+        self.cart_screen_page.set_cart_products(self.products_in_cart)
+        self.update_totals()
+        
+    def handle_refresh_data(self):
+        # self.products_in_cart = []
+        self.is_request_in_progress = False
+        self.last_scanned_barcode = None
+        self.remove_signal = False     
+        # 9. Setup serial threads
+        self.weight = 0.0
+        self.product_scanned = None
+        self.blocked_weight_before_add = 0.0
+        # self.cart_screen_page.set_cart_products(self.products_in_cart)
+        # self.update_totals()
+        
+    
+    
 from PyQt5.QtCore import QElapsedTimer
 from PyQt5.QtWidgets import QApplication, QPushButton
 

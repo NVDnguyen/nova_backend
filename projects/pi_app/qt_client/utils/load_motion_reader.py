@@ -51,8 +51,6 @@ class LoadMotionReader(QThread):
                 try:
                     packet = self.reader.read_uart()
                     if packet:
-                        timestamped_packet = {"timestamp": datetime.datetime.now().isoformat()}
-                        timestamped_packet.update(packet)
                         # Push to queue
                         self.queue.append(packet)
 
@@ -62,11 +60,13 @@ class LoadMotionReader(QThread):
                         # Check state change
                         state = packet.get("state")
                         weight = packet.get("weight", 0)
-                        weight_changed = weight - self.last_stable_weight
-                        # state and weight error
-                        if (state == 1 and weight_changed < 0 and weight_changed > -20) or (state == 2 and weight_changed > 0 and weight_changed < 20):
-                            state = 0
-                        
+                        # weight_changed = weight - self.last_stable_weight
+
+                        # if state == 1 and weight_changed >=0:
+                        #     state = 0 
+                        # elif state == 2 and weight_changed <= 0:
+                        #     state = 0 
+                                             
                         if state == 0:  # stable
                             self.last_stable_weight = weight                      
                          
@@ -76,6 +76,7 @@ class LoadMotionReader(QThread):
                         if self.log_file:                           
                             log_packet = dict(packet)  # copy packet
                             log_packet['last_stable_weight'] = self.last_stable_weight
+                            log_packet['time']= datetime.datetime.now().isoformat()
                             self._log_to_file(log_packet)
                           
                         

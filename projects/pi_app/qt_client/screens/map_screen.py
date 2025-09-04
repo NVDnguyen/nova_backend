@@ -57,6 +57,7 @@ class MapScreen(QWidget):
         self.trail_history = []
         self.target = None
         self.fps_time = time.time()
+        self.fpt_scatter = None
         self.tracking_mode = False  #mode
         
         # Initialize pyqtgraph with safe settings for macOS

@@ -4,9 +4,16 @@ import requests
 import jwt # PyJWT
 from PyQt5.QtCore import QObject, pyqtSignal, QTimer
 import logging
-
+from utils.product import Product
 logging.basicConfig(level=logging.INFO, format='[%(asctime)s] %(levelname)s: %(message)s')
+class ApiResponse:
+    """Wrapper để offline response giống requests.Response"""
+    def __init__(self, data, status_code=200):
+        self._data = data
+        self.status_code = status_code
 
+    def json(self):
+        return self._data
 class ApiClient(QObject):
     # Signals for communication with the main application
     login_success = pyqtSignal(str, str, str) # identity, role, message
@@ -23,10 +30,69 @@ class ApiClient(QObject):
         self.refresh_token = None
         self.current_user_identity = None
         self.current_user_role = None
-
+        data_json = [
+            {
+                "id": 1,
+                "name": "Lay stax original yellow 150g",
+                "subtitle": "",
+                "price": 10,
+                "currency": "VND",
+                "quantity": 1,
+                "unit": "each",
+                "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
+                "barcode": "8850718820634"
+            },
+            {
+                "id": 2,
+                "name": "swing red bo bit tet 55g",
+                "subtitle": "",
+                "price": 10,
+                "currency": "VND",
+                "quantity": 1,
+                "unit": "each",
+                "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
+                "barcode": "8936036021660"
+            },
+            {
+                "id": 3,
+                "name": "haohao  chua cay hop 67g",
+                "subtitle": "",
+                "price": 10,
+                "currency": "VND",
+                "quantity": 1,
+                "unit": "each",
+                "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
+                "barcode": "8934563651138"
+            },
+            {
+                "id": 4,
+                "name": "lau thai tom hop 67g",
+                "subtitle": "",
+                "price": 10,
+                "currency": "VND",
+                "quantity": 1,
+                "unit": "each",
+                "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
+                "barcode": "8934563619138"
+            },
+            {
+                "id": 5,
+                "name": "nuoc khoang thien nhien vivan 500ml",
+                "subtitle": "",
+                "price": 10,
+                "currency": "VND",
+                "quantity": 1,
+                "unit": "500",
+                "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
+                "barcode": "8936136163185"
+            }
+        ]
+    
         # Timer for proactive token refreshing
         self.token_refresh_timer = QTimer(self)
         self.token_refresh_timer.timeout.connect(self._refresh_access_token_internal)
+        self.products = [Product(d) for d in data_json]
+
 
     def _set_tokens(self, access_token, refresh_token):
         logging.info(f"Setting tokens. Access: {'set' if access_token else 'cleared'}, Refresh: {'set' if refresh_token else 'cleared'}.")
@@ -89,7 +155,32 @@ class ApiClient(QObject):
             raise e # Re-raise network errors
 
     def get(self, endpoint, headers=None, timeout=5, retry_on_refresh=True, **kwargs):
+        
         logging.info(f"GET {endpoint}")
+
+        # --- Offline barcode check ---
+        if endpoint.startswith("/api/products/barcode/"):
+            barcode = endpoint.split("/")[-1]
+            for product in self.products:
+                if product.get_barcode() == barcode:
+                    logging.info(f"Product found offline: {barcode}")
+                    data = {
+                        "id": product.get_id(),
+                        "name": product.get_name(),
+                        "subtitle": product.get_subtitle(),
+                        "price": product.get_price(),
+                        "currency": product.get_currency(),
+                        "quantity": product.get_quantity(),
+                        "unit": product.get_unit(),
+                        "product_img_url": product.get_product_img_url(),
+                        "barcode": product.get_barcode()
+                    }
+                    return ApiResponse(data, status_code=200)
+        
+            logging.info(f"Product not found offline: {barcode}")
+            return ApiResponse(None, status_code=404)
+
+        # --- Online request bình thường ---
         return self._request("GET", endpoint, headers=headers, timeout=timeout, retry_on_refresh=retry_on_refresh, **kwargs)
 
     def post(self, endpoint, json_data=None, headers=None, timeout=5, retry_on_refresh=True, **kwargs):

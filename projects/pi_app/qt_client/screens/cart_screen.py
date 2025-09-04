@@ -28,6 +28,8 @@ class CartScreen(QWidget):
         self.is_animating = False   # Track if animation is in progress
         self.init_ui()    
         self.camera_auto = None 
+        self.refresh_callback = None
+       
 
     
     def init_ui(self):
@@ -86,59 +88,73 @@ class CartScreen(QWidget):
         top_row = QHBoxLayout()
         self.item_count_label = QLabel("0 Items")
         self.item_count_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.item_count_label.setStyleSheet("font-size: 13px;")
+        self.item_count_label.setStyleSheet("font-size: 13px; font-weight: bold;")
         top_row.addWidget(self.item_count_label, alignment=Qt.AlignRight)
         top_fixed_layout.addLayout(top_row)
 
-        # Barcode input and buttons
-        barcode_widget = QWidget()
+        # Barcode row container
+        barcode_widget = QFrame()
+        barcode_widget.setFrameShape(QFrame.StyledPanel)
+        barcode_widget.setStyleSheet("""
+            QFrame {
+                background: #f5f5f5;
+                border-radius: 8px;
+                padding: 8px;
+            }
+        """)
         barcode_layout = QHBoxLayout(barcode_widget)
-        barcode_layout.setContentsMargins(0, 0, 0, 0)
-        barcode_layout.setSpacing(8)
+        barcode_layout.setContentsMargins(6, 6, 6, 6)
+        barcode_layout.setSpacing(12)
 
         # Back to Home button
         self.continue_shopping_button = QPushButton()
         self.continue_shopping_button.setIcon(AssetManager.get_icon("navigation", "back"))
-        self.continue_shopping_button.setMinimumSize(60, 60)  # Tăng size cho touch-friendly
-        self.continue_shopping_button.setMaximumSize(60, 60)
-        self.continue_shopping_button.setIconSize(QtCore.QSize(32, 32))  # Tăng icon size
+        self.continue_shopping_button.setMinimumSize(50, 50)
+        self.continue_shopping_button.setMaximumSize(50, 50)
+        self.continue_shopping_button.setIconSize(QtCore.QSize(28, 28))
         self.continue_shopping_button.setCursor(Qt.PointingHandCursor)
-        self.continue_shopping_button.setStyleSheet("""
-            border: none;
-            padding: 6px 0;
+        self.continue_shopping_button.setStyleSheet("border: none;")
+        barcode_layout.addWidget(self.continue_shopping_button)
+
+        # Spacer / notify label
+        self.notify = QLabel("Pending: Wait scan product!")
+        self.notify.setWordWrap(True)
+        self.notify.setAlignment(Qt.AlignCenter)
+        self.notify.setStyleSheet("""
+            QLabel {
+                font-size: 14px;
+                border: 1px solid #d0d0d0;
+                border-radius: 6px;
+                padding: 6px 12px;
+                background: #ffffff;
+            }
+            .spending {
+                color: #d32f2f;  /* Red highlight */
+                font-weight: bold;
+            }
         """)
-        barcode_layout.addWidget(self.continue_shopping_button, alignment=Qt.AlignLeft)
+        barcode_layout.addWidget(self.notify, 1)  # Stretch to take center space
 
-        # Barcode input
-        self.barcode_input = QLineEdit()
-        self.barcode_input.setPlaceholderText("Scan or enter barcode")
-        self.barcode_input.setMinimumHeight(36)
-        self.barcode_input.setMaximumWidth(180)
-        self.barcode_input.setFocusPolicy(Qt.StrongFocus) 
-        barcode_layout.addWidget(self.barcode_input, alignment=Qt.AlignVCenter)
-
-        # Spacer
-        barcode_layout.addStretch(1)
-
-        # Add by Barcode
-        scan_btn = QPushButton("Add by Barcode")
-        scan_btn.setMinimumHeight(36)
-        scan_btn.setStyleSheet("padding: 6px 16px; font-size: 14px;")
-        scan_btn.clicked.connect(lambda: self.barcode_added.emit(self.barcode_input.text()))
-        barcode_layout.addWidget(scan_btn, alignment=Qt.AlignCenter)
-
-        # Spacer
-        barcode_layout.addStretch(1)
-
-        # Scan with Camera
+        # Scan with Camera button
         self.camera_btn = QPushButton("Scan with Camera")
         self.camera_btn.setObjectName("camera_scan_button")
         self.camera_btn.setMinimumHeight(36)
-        self.camera_btn.setStyleSheet(
-            "font-size: 14px; padding: 6px 12px; border-radius: 6px; "
-            "background: #eaf6ff; border: 1.5px solid #7bb1e0;"
-        )
-        barcode_layout.addWidget(self.camera_btn, alignment=Qt.AlignRight)
+        self.camera_btn.setStyleSheet("""
+            QPushButton {
+                font-size: 14px; 
+                padding: 6px 12px; 
+                border-radius: 6px; 
+                background: #eaf6ff; 
+                border: 1.5px solid #7bb1e0;
+            }
+            QPushButton:hover {
+                background: #d0ebff;
+            }
+            QPushButton:pressed {
+                background: #a3d8ff;
+            }
+        """)
+        barcode_layout.addWidget(self.camera_btn)
 
         top_fixed_layout.addWidget(barcode_widget)
         layout.addWidget(top_fixed)
@@ -175,16 +191,25 @@ class CartScreen(QWidget):
         self.products_layout = QVBoxLayout(self.products_container)
         self.products_layout.setContentsMargins(0, 0, 0, 0)
         self.products_layout.setSpacing(8)
-
         scroll_layout.addWidget(self.products_container)
 
-        # Add inner scroll area to make only the list scrollable (top_fixed remains fixed)
-        inner_scroll = TouchScrollArea()  # Use TouchScrollArea for consistency with outer scroll
+        # Inner scroll area
+        inner_scroll = TouchScrollArea()
         inner_scroll.setWidgetResizable(True)
         inner_scroll.setWidget(scroll_content)
-        layout.addWidget(inner_scroll, 1)  # Stretch to fill remaining space
-
+        layout.addWidget(inner_scroll, 1)
+        
         return panel
+
+    def set_cart_status(self, msg, highlight_spending=None):
+        """Set cart notify message; optional spending amount highlighted in red."""
+        if not msg:
+            self.notify.setText("Pending: ...")
+        else:
+            if highlight_spending:
+                self.notify.setText(f"Pending: {msg}")
+            else:
+                self.notify.setText(msg)
 
         
     def _on_animation_finished(self, hide):
@@ -336,6 +361,9 @@ class CartScreen(QWidget):
         self.camera_btn.clicked.connect(debounced_continue)
         self.camera_auto = CameraAuto(camera_callback=debounced_continue,gpio_pin=settings.CAMERA_TRIGGER_PIN, interval=settings.CAMERA_INTERVAL_MS)
         
+    def set_refresh_callback(self, callback):
+        """Set callback for refresh button."""
+        self.refresh_callback = callback
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -377,16 +405,18 @@ class CartScreen(QWidget):
             subtotal += qty * price
             count += qty
         # --- Add placeholder at BOTTOM ---
+        bottom_placeholder_cb = self.refresh_callback if callable(self.refresh_callback) else None
+
         bottom_placeholder = self._create_placeholder_widget(
-            AssetManager.get_gif_path("ads", "ads2"), height=50
+            AssetManager.get_gif_path("ads", "ads2"), height=50, callback = bottom_placeholder_cb
         )
         self.products_layout.addWidget(bottom_placeholder)   
 
         
         self.item_count_label.setText(f"{count} Items")
         self.summary_items_header_label.setText(f"ITEMS {count}")
-        self.subtotal_label.setText(f"{self.currency} {subtotal:.2f}")
-        self.total_cost_label.setText(f"{self.currency} {subtotal:.2f}")
+        self.subtotal_label.setText(f"vnd {subtotal:.2f}")
+        self.total_cost_label.setText(f"vnd {subtotal:.2f}")
 
         self.cart_panel.update()
         self.cart_panel.repaint()
@@ -426,22 +456,9 @@ class CartScreen(QWidget):
         self.continue_shopping_button.clicked.connect(debounced_continue)
   
 
-    def _create_placeholder_widget(self, gif_path, height=50):
-        from PyQt5.QtGui import QMovie
-        placeholder = QLabel()
-        placeholder.setFixedHeight(height)
-        placeholder.setAlignment(Qt.AlignCenter)
-        placeholder.setStyleSheet("border-radius: 8px; background: black;")
-        placeholder.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-        movie = QMovie(gif_path)
-        placeholder.setMovie(movie)
-        movie.start()
-        def on_resize(event, lbl=placeholder, mv=movie, h=height):
-            mv.setScaledSize(QSize(lbl.width(), h))
-            QLabel.resizeEvent(lbl, event)
-
-        placeholder.resizeEvent = on_resize
+    def _create_placeholder_widget(self, gif_path, height=50, callback=None):
+        from widgets.holdable_place_holder import HoldablePlaceholder  
+        placeholder = HoldablePlaceholder(gif_path, height=height, callback=callback)
 
         return placeholder
     
