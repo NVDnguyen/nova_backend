@@ -69,10 +69,7 @@ class SILABSUARTReader:
     def process_packet(self, payload):
         """Process a valid packet."""
         if len(payload) == self._DATA_SIZE:
-            state, weight = struct.unpack('<Bf', bytes(payload))
-            #print(f"Received valid packet: state={state}, weight={weight}")
-            print(f"Received valid packet: state={state}, weight={weight}")
-            
+            state, weight = struct.unpack('<Bf', bytes(payload))           
             self.rx_state = self._RX_STATE_WAIT_HEADER
             return {'state': state, 'weight': weight}
         else:

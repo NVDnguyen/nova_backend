@@ -93,8 +93,9 @@ from widgets.product_widget import ProductWidget
 from widgets.toast_widget import show_info_toast, show_success_toast, show_warning_toast, show_error_toast
 from screens.splash_screen import splash_screen_init
 from utils.event_controller import EventController
+from PyQt5.QtCore import pyqtSignal
 class ShoppingCartApp(QMainWindow):
-
+    serial_state_changed = pyqtSignal(int, float, float)  # weight, last_stable_weight, state
     def __init__(self):
         super().__init__()          
         steps = [
@@ -213,11 +214,11 @@ class ShoppingCartApp(QMainWindow):
         self.scan_cooldown_ms = 1500
         # 9. Setup serial threads
         print_progress(9, steps[8])
-        self.state_last = 0
-        self.state_current = 0
         self.weight = 0.0
         self.product_scanned = None
-        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file="/home/pi/icc-25-nova/projects/pi_app/qt_client/data/loadcell-log.txt")
+        self.blocked_weight_before_add = 0.0
+        self.serial_state_changed.connect(self._handle_serial_state_change_gui)
+        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file=settings.PATH_LOADCELL_LOG_FILE)
         self.serial_thread.register_state_callback(self._on_serial_state_change)
         self.serial_thread.start()
         
@@ -427,19 +428,30 @@ class ShoppingCartApp(QMainWindow):
 
         # --- run checkout in thread ---
         worker = CheckoutWorker(self.api_client, payload)
-        worker.signals.finished.connect(lambda data: self._on_checkout_success(data, loading_dialog))
+        worker.signals.finished.connect(lambda data: self._on_checkout_success(data,payload,loading_dialog))
         worker.signals.error.connect(lambda msg: self._on_checkout_error(msg, loading_dialog))
 
         QThreadPool.globalInstance().start(worker)
     
-    def _on_checkout_success(self, data, loading_dialog):
+    def _on_checkout_success(self, data,bill,loading_dialog):
         from screens.qr_payment_dialog import QRPaymentDialog
         loading_dialog.close()
         order_id = data.get('order_id')
         qr_svg = data.get('qr_svg')
-        qr_dialog = QRPaymentDialog(order_id, qr_svg, self.api_client, parent=self)
-        qr_dialog.exec_()
+        qr_dialog = QRPaymentDialog(order_id, qr_svg,self.api_client,parent=self)
+        result = qr_dialog.exec_()     
+        if result == QDialog.Accepted:
+            self._show_thankyou(bill)
+            from utils.ble_trigger import trigger_checkout
+            trigger_checkout()
+            show_success_toast(self, "Payment successful!")          
 
+    def _show_thankyou(self, bill):
+        from screens.thanks_screen import ThankYouScreen
+        self.thankyou_screen = ThankYouScreen(bill=bill, parent=self)
+        self.thankyou_screen.go_home.connect(self.show_home_screen)
+        self.thankyou_screen.show()
+        
     def _on_checkout_error(self, message, loading_dialog):
         loading_dialog.close()
         QMessageBox.critical(self, "Checkout Failed", f"Could not complete checkout:\n{message}")
@@ -453,7 +465,7 @@ class ShoppingCartApp(QMainWindow):
     def show_qr_payment_dialog(self, order_id, qr_svg_string):
         """Displays the QR payment dialog, which handles its own polling."""
         from screens.qr_payment_dialog import QRPaymentDialog
-        self.qr_dialog = QRPaymentDialog(order_id, qr_svg_string, self.api_client, self)
+        self.qr_dialog = QRPaymentDialog(order_id, qr_svg_string,self.api_client, self)
         
         self.qr_dialog.exec_() # Show as modal dialog
 
@@ -584,38 +596,60 @@ class ShoppingCartApp(QMainWindow):
             else:
                 logging.warning(f"Unknown login attempt type: {login_type}")
         logging.info(f"Login attempt exited. Type: {login_type}")
-        
-    def _on_serial_state_change(self, state: int, weight: float):
-        """Handle state changes from the serial thread."""
-        self.state_current = state
+    
+    def _on_serial_state_change(self, state: int, weight: float, last_stable_weight: float):
+        self.serial_state_changed.emit(state, weight, last_stable_weight)
+    
+    @pyqtSlot(int, float, float)
+    def _handle_serial_state_change_gui(self, state: int, weight: float, last_stable_weight: float):
+        """
+        Handle state changes from the serial thread with anti-cheat logic:
+        - state: 0=nothing,1=add,2=remove
+        - weight: current weight
+        - last_stable_weight: weight when state was last 0
+        """
+        from widgets.blocked_dialog import BlockedDialog
+
         self.weight = weight
-        # state_map = {
-        #     0: "Unknown",
-        #     1: "Added",
-        #     2: "Removed",
-        # }
-        if self.state_current == 1 and self.product_scanned is not None: # add
-            show_info_toast(self, f"Added to cart: {self.product_scanned['name']}")
+
+        # If UI is blocked, only allow remove when weight close to blocked_weight_before_add
+        if getattr(self, 'block_ui', False):
+            if state == 2 and abs(weight - self.blocked_weight_before_add) < 50.0:  # ±50g
+                self.block_ui = False
+                self.product_scanned = None
+                if hasattr(self, 'block_dialog') and self.block_dialog is not None:
+                    self.block_dialog.accept()  # close the dialog
+                    self.block_dialog = None
+            else:
+                return  # do nothing until removal is correct
+
+        if state == 1 and self.product_scanned is not None:  # normal add
+            show_info_toast(self, f"++ Added to cart: {self.product_scanned['name']}")
             found = False
             for p in self.products_in_cart:
-                if p['id'] == product['id']:
+                if p['id'] == self.product_scanned['id']:
                     p['quantity'] += 1
                     found = True
                     break
-
             if not found:
-                product['quantity'] = 1
-                self.products_in_cart.append(product)                      
-
+                self.product_scanned['quantity'] = 1
+                self.products_in_cart.append(self.product_scanned)
             self.cart_screen_page.set_cart_products(self.products_in_cart)
             self.update_totals()
             self.product_scanned = None
-        elif self.state_current in [0,2] and self.product_scanned is not None: # remove
-            show_info_toast(self, f"Removed from cart: {self.product_scanned['name']}")
-            handle_product_removed(self, self.product_scanned['id']) 
+
+        elif state==2 and self.product_scanned is not None:  # normal remove
+            show_info_toast(self, f"-- Removed from cart: {self.product_scanned['name']}")
+            self.cart_screen_page.remove_product(self.product_scanned['id'])
+            self.update_totals()
             self.product_scanned = None
-        elif self.state_current == 1 and self.product_scanned is None: # add without scan barcode
-            show_error_toast(self, "Please scan a product barcode first.")
+
+        elif state == 1 and self.product_scanned is None:  # add without scanning barcode
+            self.block_ui = True
+            self.blocked_weight_before_add = last_stable_weight
+            # Show custom modal dialog
+            self.block_dialog = BlockedDialog(message="Warning! Unscanned product detected!")
+            self.block_dialog.exec_() 
         
     def handle_barcode_scanned(self, barcode):
         from PyQt5.QtCore import QDateTime
@@ -646,20 +680,20 @@ class ShoppingCartApp(QMainWindow):
                 product = resp.json()
                 self.product_scanned = product
                  # Check if product already in cart
-                found = False
+                # found = False
 
-                for p in self.products_in_cart:
-                    if p['id'] == product['id']:
-                        p['quantity'] += 1
-                        found = True
-                        break
+                # for p in self.products_in_cart:
+                #     if p['id'] == product['id']:
+                #         p['quantity'] += 1
+                #         found = True
+                #         break
 
-                if not found:
-                    product['quantity'] = 1
-                    self.products_in_cart.append(product)                      
+                # if not found:
+                #     product['quantity'] = 1
+                #     self.products_in_cart.append(product)                      
 
-                self.cart_screen_page.set_cart_products(self.products_in_cart)
-                self.update_totals()
+                # self.cart_screen_page.set_cart_products(self.products_in_cart)
+                # self.update_totals()
                 
                 # show success toast
                 show_success_toast(self, f"Scanned: {product['name']}")

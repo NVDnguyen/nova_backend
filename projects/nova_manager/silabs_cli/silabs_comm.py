@@ -121,9 +121,9 @@ if __name__ == "__main__":
     
     print(commander.parse_probe_output(result))
     print(commander.verify(commander.parse_probe_output(result)))
-
-    # try:
-    #     result = commander.flash_signed_from_s37("./firmwares/bt_soc_nova_freertos_red.s37")
-    #     print(result)
-    # except Exception as e:
-    #     print(str(e))
+    # /home/pi/icc-25-nova/projects/nova_manager/silabs_cli/firmwares/NOVA_Checkout_Gate_BLE.s37
+    try:
+        result = commander.flash_signed_from_s37("/home/pi/icc-25-nova/projects/nova_manager/silabs_cli/firmwares/NOVA_Checkout_Gate_BLE.s37")
+        print(result)
+    except Exception as e:
+        print(str(e))

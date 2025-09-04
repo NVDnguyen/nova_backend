@@ -2,6 +2,8 @@ from PyQt5.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButt
 from PyQt5.QtGui import QPixmap, QGuiApplication
 from PyQt5.QtCore import Qt, pyqtSignal, QTimer
 from PyQt5.QtWidgets import QMessageBox # Added for displaying messages
+from widgets.toast_widget import show_success_toast, show_error_toast
+from typing import Dict, Any, Callable
 
 class QRPaymentDialog(QDialog):
     payment_confirmed = pyqtSignal(str)
@@ -25,9 +27,7 @@ class QRPaymentDialog(QDialog):
         self.init_ui()
         self.center()
         self.start_polling()
-
     def init_ui(self):
-        # Container trung tâm với nền đen trong suốt và bo tròn
         container = QWidget(self)
         container.setObjectName("container")
         container.setStyleSheet(
@@ -40,7 +40,7 @@ class QRPaymentDialog(QDialog):
         )
 
         container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(24, 24, 24, 24)  # padding đều 4 phía
+        container_layout.setContentsMargins(24, 24, 24, 24) 
         container_layout.setSpacing(16)
 
         # Central content group
@@ -164,17 +164,21 @@ class QRPaymentDialog(QDialog):
 
             if current_status == "paid":
                 self.update_status("Payment Received! Processing order...", "#28a745")
+                
             elif current_status == "completed":
                 self.stop_polling()
                 self.update_status("Order Completed!", "#28a745")
                 QMessageBox.information(self, "Order Complete", "Your order has been successfully processed!")
                 self.payment_confirmed.emit(self.order_id)
-                self.accept() # Close dialog
+                self.accept() 
+            
+                
             elif current_status == "failed":
                 self.stop_polling()
                 self.update_status("Payment Failed!", "#dc3545")
                 QMessageBox.critical(self, "Payment Failed", "Your payment could not be processed.")
                 self.reject() # Close dialog
+                show_error_toast(self,"Payment failed. Please try again.")
 
         except Exception as e:
             print(f"Error checking payment status: {e}")
@@ -182,10 +186,12 @@ class QRPaymentDialog(QDialog):
 
     def _on_mock_confirm_clicked(self):
         self.mock_confirm_button.setEnabled(False) # Prevent multiple clicks
-        self.payment_confirmed.emit(self.order_id)
-        self.accept() # Close the dialog
+        self.payment_confirmed.emit(self.order_id)  
+        self.accept() 
 
     def closeEvent(self, event):
         """Ensure the timer is stopped when the dialog is closed."""
         self.stop_polling()
         super().closeEvent(event)
+
+

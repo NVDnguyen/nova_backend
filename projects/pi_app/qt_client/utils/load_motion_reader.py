@@ -6,6 +6,7 @@ import json
 from collections import deque
 from PyQt5.QtCore import QThread, pyqtSignal
 from utils.serial_controller import SILABSUARTReader
+import datetime
 
 class LoadMotionReader(QThread):
     """
@@ -33,6 +34,7 @@ class LoadMotionReader(QThread):
 
         # State tracking
         self._state_callback = None
+        self.last_stable_weight = 0.0
 
     def register_state_callback(self, callback):
         """
@@ -49,6 +51,8 @@ class LoadMotionReader(QThread):
                 try:
                     packet = self.reader.read_uart()
                     if packet:
+                        timestamped_packet = {"timestamp": datetime.datetime.now().isoformat()}
+                        timestamped_packet.update(packet)
                         # Push to queue
                         self.queue.append(packet)
 
@@ -58,10 +62,22 @@ class LoadMotionReader(QThread):
                         # Check state change
                         state = packet.get("state")
                         weight = packet.get("weight", 0)
+                        weight_changed = weight - self.last_stable_weight
+                        # state and weight error
+                        if (state == 1 and weight_changed < 0 and weight_changed > -20) or (state == 2 and weight_changed > 0 and weight_changed < 20):
+                            state = 0
+                        
+                        if state == 0:  # stable
+                            self.last_stable_weight = weight                      
+                         
+                        
                         if self._state_callback:
-                            self._state_callback(state,weight)
-                        if self.log_file:
-                            self._log_to_file(packet)
+                            self._state_callback(state,weight,self.last_stable_weight)
+                        if self.log_file:                           
+                            log_packet = dict(packet)  # copy packet
+                            log_packet['last_stable_weight'] = self.last_stable_weight
+                            self._log_to_file(log_packet)
+                          
                         
                     time.sleep(0.01)
                 except Exception as e:
@@ -109,32 +125,3 @@ class LoadMotionReader(QThread):
         except Exception as e:
             self.error.emit(f"Trim log error: {e}")
 
-
-# Test main
-if __name__ == "__main__":
-    from PyQt5.QtWidgets import QApplication
-    import sys
-
-    app = QApplication(sys.argv)
-    
-    reader_thread = LoadMotionReader(port='/dev/ttyUSB0', baudrate=115200, log_file="/home/pi/icc-25-nova/projects/pi_app/qt_client/data/loadcell-log.txt")
-    
-    def print_data(data):
-        print(f"[DATA] {data}")
-    
-    def print_error(msg):
-        print(f"[ERROR] {msg}")
-
-    def state_changed(state,weight):
-        print(f"[STATE CHANGED] New state = {state}")
-    
-    reader_thread.new_data.connect(print_data)
-    reader_thread.error.connect(print_error)
-    reader_thread.register_state_callback(state_changed)
-    reader_thread.start()
-    
-    try:
-        sys.exit(app.exec_())
-    except KeyboardInterrupt:
-        print("[INFO] Stopping thread...")
-        reader_thread.stop()

@@ -22,3 +22,6 @@ def set_webcam_focus(device="/dev/video0", focus_value=200):
     except subprocess.CalledProcessError as e:
         print(f"Error setting webcam focus: {e}")
 
+# v4l2-ctl --list-devices
+# v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=0
+# v4l2-ctl -d /dev/video0 -c focus_absolute=200
