@@ -521,8 +521,7 @@ class ShoppingCartApp(QMainWindow):
         except Exception as e:
             import traceback
             print(traceback.format_exc())
-
-           
+          
         
     def open_camera_scan_screen(self):
         has_camera = getattr(self, "camera_screen", None) is not None
@@ -532,9 +531,6 @@ class ShoppingCartApp(QMainWindow):
         removing = getattr(self, "remove_signal", False)       
         in_minus_time = getattr(self, "in_button_minus_time", False)  
         on_cart_screen = self.stacked_widget.currentWidget() == self.cart_screen_page
-
-  
-
         
         valid_condition = (
             (not has_product and not removing and not in_minus_time)   # case 1
