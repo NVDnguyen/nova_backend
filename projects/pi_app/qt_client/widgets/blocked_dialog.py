@@ -1,18 +1,23 @@
 # widgets/blocked_dialog.py
 
-from PyQt5.QtWidgets import QDialog, QVBoxLayout, QLabel, QHBoxLayout
+from PyQt5.QtWidgets import QDialog, QVBoxLayout, QLabel
 from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtGui import QFont, QPixmap, QMovie
-from utils.asset_manager import AssetManager
+from PyQt5.QtGui import QFont
+
+
 class BlockedDialog(QDialog):
     """
     Professional blocked UI dialog for unscanned products.
     - Semi-transparent red background
-    - Warning icon
     - Flashing warning text
     - Modal, cannot be closed except programmatically
     """
-    def __init__(self, parent=None, message="Detected unscanned product!\nPlease remove item from cart to continue."):
+    def __init__(
+        self,
+        parent=None,
+        message="Detected unscanned product!\nPlease remove item from cart to continue.",
+        size: str = "large"  # "large" (default) or "small"
+    ):
         super().__init__(parent)
         self.setWindowTitle("Cart Blocked")
         self.setModal(True)
@@ -24,24 +29,25 @@ class BlockedDialog(QDialog):
             }
         """)
 
+        # Size options
+        if size == "small":
+            font_size = 10
+            margins = 15
+        else:  # large (default)
+            font_size = 16
+            margins = 40
+
         # Layout
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 30, 30, 30)
+        layout.setContentsMargins(margins, margins, margins, margins)
         layout.setSpacing(20)
         layout.setAlignment(Qt.AlignCenter)
 
-        # Warning icon (can replace with a local png or gif)
-        self.icon_label = QLabel(self)
-        pixmap = QPixmap( AssetManager.get_icon_path("wtf", "vecteezy_warning")) 
-        self.icon_label.setPixmap(pixmap.scaled(80, 80, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        self.icon_label.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.icon_label)
-
-        # Flashing warning text
+        # Warning text (no icon)
         self.label = QLabel(message, self)
         self.label.setAlignment(Qt.AlignCenter)
         self.label.setWordWrap(True)
-        font = QFont("Arial", 15, QFont.Bold)
+        font = QFont("Arial", font_size, QFont.Bold)
         self.label.setFont(font)
         self.label.setStyleSheet("color: white;")
         layout.addWidget(self.label)
@@ -52,7 +58,9 @@ class BlockedDialog(QDialog):
         self.timer.timeout.connect(self._flash_text)
         self.timer.start(600)  # flash every 0.6 seconds
 
-        layout.addStretch(1)
+        # Auto resize to content
+        self.adjustSize()
+        self.setSizePolicy(self.sizePolicy().Preferred, self.sizePolicy().Preferred)
 
     def _flash_text(self):
         """Toggle text visibility for flashing effect"""
@@ -65,6 +73,7 @@ class BlockedDialog(QDialog):
     def set_message(self, message: str):
         """Update the warning message dynamically"""
         self.label.setText(message)
+        self.adjustSize()  # auto resize again when text changes
 
 
 if __name__ == "__main__":
@@ -73,9 +82,18 @@ if __name__ == "__main__":
 
     app = QApplication(sys.argv)
 
-    # Tạo dialog test
-    dialog = BlockedDialog(message="⚠ Warning! Unscanned product detected!\nPlease remove item from cart.")
-    dialog.resize(400, 250) 
-    dialog.show()
+    # Test giao diện to (mặc định)
+    dialog_large = BlockedDialog(
+        message="⚠ Warning!\nUnscanned product detected!\nPlease remove item from cart."
+    )
+    dialog_large.show()
+
+    # Test giao diện nhỏ
+    dialog_small = BlockedDialog(
+        message="⚠ Small warning!\nUnscanned product.",
+        size="small"
+    )
+    dialog_small.move(500, 200)
+    dialog_small.show()
 
     sys.exit(app.exec_())

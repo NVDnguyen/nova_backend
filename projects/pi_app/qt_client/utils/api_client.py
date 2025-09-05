@@ -38,7 +38,7 @@ class ApiClient(QObject):
                 "price": 10,
                 "currency": "VND",
                 "quantity": 1,
-                "unit": "each",
+                "unit": "150",
                 "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
                 "barcode": "8850718820634"
             },
@@ -49,7 +49,7 @@ class ApiClient(QObject):
                 "price": 10,
                 "currency": "VND",
                 "quantity": 1,
-                "unit": "each",
+                "unit": "55",
                 "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
                 "barcode": "8936036021660"
             },
@@ -60,7 +60,7 @@ class ApiClient(QObject):
                 "price": 10,
                 "currency": "VND",
                 "quantity": 1,
-                "unit": "each",
+                "unit": "67",
                 "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
                 "barcode": "8934563651138"
             },
@@ -71,7 +71,7 @@ class ApiClient(QObject):
                 "price": 10,
                 "currency": "VND",
                 "quantity": 1,
-                "unit": "each",
+                "unit": "67",
                 "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
                 "barcode": "8934563619138"
             },

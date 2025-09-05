@@ -17,7 +17,6 @@ class CameraAuto:
         self.timer = QTimer()
         self.timer.timeout.connect(self.check_gpio)
         self.timer.start(interval)  
-        set_camera_focus()
         
     def is_gpio_high(self) -> bool:
         return GPIO.input(self.gpio_pin) == GPIO.LOW
@@ -27,26 +26,7 @@ class CameraAuto:
             # print("GPIO HIGH -> Turn on camera")
             self.camera_callback() 
 
-import subprocess
 
-def set_camera_focus():
-    try:
-        # Disable continuous autofocus
-        subprocess.run(
-            ["v4l2-ctl", "-d", "/dev/video0", "-c", "focus_automatic_continuous=0"],
-            check=True
-        )
-        
-        # Set manual focus to 200
-        subprocess.run(
-            ["v4l2-ctl", "-d", "/dev/video0", "-c", "focus_absolute=200"],
-            check=True
-        )
-        
-        print("✅ Camera focus set successfully.")
-        
-    except subprocess.CalledProcessError as e:
-        print(f"❌ Command failed: {e}")
         
         
 def camera_action():

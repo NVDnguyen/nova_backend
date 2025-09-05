@@ -3,7 +3,7 @@ from PyQt5.QtCore import pyqtSignal, Qt, QTimer, QRect, QThread
 from PyQt5.QtGui import QImage, QPixmap
 import cv2
 from pyzbar import pyzbar
-
+import subprocess
 
 class CameraWorker(QThread):
     """Background camera capture thread.
@@ -146,7 +146,7 @@ class CameraScanScreen(QWidget):
         super().showEvent(event)
         self.start_camera()
         self._update_overlay_positions()
-
+           
     def start_camera(self, device=0, backend=None):
         """Start the threaded camera worker. device and backend are forwarded to CameraWorker."""
         # stop existing worker if any
@@ -193,7 +193,24 @@ class CameraScanScreen(QWidget):
             self.camera_frame.setPixmap(scaled_pixmap)
         except Exception as e:
             self._on_camera_error(f"Frame handling error: {e}")
-
+    def set_camera_focus(self):
+        try:
+            # Disable continuous autofocus
+            subprocess.run(
+                ["v4l2-ctl", "-d", "/dev/video0", "-c", "focus_automatic_continuous=0"],
+                check=True
+            )
+            
+            # Set manual focus to 200
+            subprocess.run(
+                ["v4l2-ctl", "-d", "/dev/video0", "-c", "focus_absolute=200"],
+                check=True
+            )
+            
+            # print("✅ Camera focus set successfully.")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"❌ Command failed: {e}") 
     def _on_camera_error(self, message):
         # stop worker and show overlay message
         try:
@@ -274,3 +291,4 @@ class CameraScanScreen(QWidget):
         self.info_label.setText(text)
         self.info_label.adjustSize()
         self._update_overlay_positions()
+        

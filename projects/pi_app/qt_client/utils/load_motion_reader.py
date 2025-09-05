@@ -46,7 +46,10 @@ class LoadMotionReader(QThread):
         try:
             self.reader.open_serial()
             print(f"[INFO] Serial port {self.port} opened at {self.baudrate} baud.")
-            
+
+            pending_state = None
+            temp_last_weight = None
+
             while self._running:
                 try:
                     packet = self.reader.read_uart()
@@ -54,42 +57,51 @@ class LoadMotionReader(QThread):
                         # Push to queue
                         self.queue.append(packet)
 
-                        # Emit signal
+                        # Emit raw data signal
                         self.new_data.emit(packet)
 
-                        # Check state change
                         state = packet.get("state")
-                        weight = packet.get("weight", 0)
-                        # weight_changed = weight - self.last_stable_weight
+                        weight = packet.get("weight", 0.0)
 
-                        # if state == 1 and weight_changed >=0:
-                        #     state = 0 
-                        # elif state == 2 and weight_changed <= 0:
-                        #     state = 0 
-                                             
-                        if state == 0:  # stable
-                            self.last_stable_weight = weight                      
-                         
-                        
-                        if self._state_callback:
-                            self._state_callback(state,weight,self.last_stable_weight)
-                        if self.log_file:                           
-                            log_packet = dict(packet)  # copy packet
+                        # Logging
+                        if self.log_file:
+                            log_packet = dict(packet)
                             log_packet['last_stable_weight'] = self.last_stable_weight
-                            log_packet['time']= datetime.datetime.now().isoformat()
+                            log_packet['time'] = datetime.datetime.now().isoformat()
                             self._log_to_file(log_packet)
-                          
-                        
+
+                        # --- Core logic ---
+                        if state in (1, 2):  
+                            # start analys add/remove
+                            pending_state = state
+                            temp_last_weight = self.last_stable_weight
+
+                        elif state == 0 and pending_state:
+                            current_stable_weight = weight
+                            if self._state_callback:
+                                self._state_callback(
+                                    pending_state,
+                                    current_stable_weight,
+                                    temp_last_weight
+                                    
+                                )                            
+                            self.last_stable_weight = current_stable_weight
+
+                            # reset pending
+                            pending_state = None
+                            temp_last_weight = None
+
                     time.sleep(0.01)
+
                 except Exception as e:
                     self.error.emit(str(e))
                     time.sleep(1)
+
         except Exception as e:
             self.error.emit(f"Serial init error: {e}")
         finally:
             self.reader.close_serial()
             print("[INFO] Serial port closed.")
-
     def stop(self):
         self._running = False
         self.wait(1000)

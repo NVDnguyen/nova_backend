@@ -396,7 +396,7 @@ class CartScreen(QWidget):
             from functools import partial
             product_widget.plus_button.clicked.connect(partial(self.change_quantity, product_data['id'], 1))
             product_widget.minus_button.clicked.connect(partial(self.change_quantity, product_data['id'], -1))
-            product_widget.remove_button.clicked.connect(partial(self.remove_product, product_data['id']))
+            # product_widget.remove_button.clicked.connect(partial(self.remove_product, product_data['id']))
             self.products_layout.addWidget(product_widget)
             self.product_widgets[product_data['id']] = product_widget
 
@@ -408,7 +408,7 @@ class CartScreen(QWidget):
         bottom_placeholder_cb = self.refresh_callback if callable(self.refresh_callback) else None
 
         bottom_placeholder = self._create_placeholder_widget(
-            AssetManager.get_gif_path("ads", "ads2"), height=50, callback = bottom_placeholder_cb
+            AssetManager.get_gif_path("ads", "ads1"), height=50, callback = bottom_placeholder_cb
         )
         self.products_layout.addWidget(bottom_placeholder)   
 

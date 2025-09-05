@@ -75,6 +75,7 @@ import requests # For making HTTP requests to the backend
 import signal
 from contextlib import contextmanager
 import logging
+import subprocess
 
 from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QSplashScreen,  QStackedWidget, QWidget, QVBoxLayout, QPushButton, QMessageBox, QInputDialog, QDialog, QSizePolicy, QHBoxLayout, QProgressBar
 from PyQt5.QtCore import pyqtSlot, Qt, QTimer, QThreadPool
@@ -95,6 +96,8 @@ from screens.splash_screen import splash_screen_init
 from utils.event_controller import EventController
 from PyQt5.QtCore import pyqtSignal
 from utils.product import Product
+from widgets.blocked_dialog import BlockedDialog
+
 class ShoppingCartApp(QMainWindow):
     serial_state_changed = pyqtSignal(int, float, float)  # weight, last_stable_weight, state
     def __init__(self):
@@ -140,10 +143,21 @@ class ShoppingCartApp(QMainWindow):
         pad = screen_geom.height()//50
         layout.setContentsMargins(pad, pad, pad, pad)
         layout.setSpacing(0)
-        self.headline_label = QLabel("Smart Cart By Nova")
-        self.headline_label.setAlignment(Qt.AlignCenter)
-        self.headline_label.setStyleSheet("font-size: 20px; font-weight: bold; padding: 14px; background: #f5f5f5;")
-        layout.addWidget(self.headline_label)
+        # header
+        # self.headline_label = QLabel("Smart Cart By Nova")
+        # self.headline_label.setAlignment(Qt.AlignCenter)
+        # self.headline_label.setStyleSheet("font-size: 20px; font-weight: bold; padding: 14px; background: #f5f5f5;")
+        # layout.addWidget(self.headline_label)
+        
+        from widgets.holdable_place_holder import HoldablePlaceholder 
+        from utils.asset_manager import AssetManager 
+        self.headline_placeholder = HoldablePlaceholder(
+            gif_path=AssetManager.get_gif_path("ads", "ads2"),
+            height=60
+        )
+        layout.addWidget(self.headline_placeholder)
+        
+        
         self.stacked_widget = QStackedWidget()
         layout.addWidget(self.stacked_widget)
         self.setCentralWidget(container)
@@ -179,6 +193,7 @@ class ShoppingCartApp(QMainWindow):
 
         # 8. Connect signals
         print_progress(8, steps[7])
+        self.camera_screen = None
         self.cart_screen_page.set_cart_products([])
         self.cart_screen_page.set_continue_shopping_callback(self.show_home_screen)
         self.home_screen.set_map_button_callback(self.show_map_screen)
@@ -186,7 +201,7 @@ class ShoppingCartApp(QMainWindow):
         self.home_screen.set_login_button_callback(self._on_login_button_clicked)
         self.cart_screen_page.set_checkout_callback(self.handle_checkout_initiation)
         self.cart_screen_page.set_refresh_callback(self.handle_refresh_data)
-        self.cart_screen_page.quantity_changed.connect(self.handle_quantity_changed)
+        self.cart_screen_page.quantity_changed.connect(self.handle_quantity_changed_from_button)
         self.cart_screen_page.product_removed.connect(self.handle_product_removed)
         self.cart_screen_page.barcode_added.connect(self.handle_barcode_scanned)
         self.cart_screen_page.set_camera_scan_callback(self.open_camera_scan_screen)
@@ -207,17 +222,20 @@ class ShoppingCartApp(QMainWindow):
         self.auth_screen.email_login_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('email', *args, **kwargs))
         self.auth_screen.guest_login_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('guest', *args, **kwargs))
         self.auth_screen.register_attempt.connect(lambda *args, **kwargs: self._on_login_attempt('register', *args, **kwargs))
-        
-        self.is_request_in_progress = False
-        self.last_scanned_barcode = None
-        self.remove_signal = False
+        # scan barcode 
         self.last_scan_time = 0
         self.scan_cooldown_ms = 1500
-        # 9. Setup serial threads
-        print_progress(9, steps[8])
+        #
+        self.is_request_in_progress = False
+        self.last_scanned_barcode = None
+        self.remove_signal = False    
         self.weight = 0.0
         self.product_scanned = None
         self.blocked_weight_before_add = 0.0
+        self.in_button_minus_time = False
+        # 9. Setup serial threads
+        print_progress(9, steps[8])
+
         self.serial_state_changed.connect(self._handle_serial_state_change_gui)
         self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file=settings.PATH_LOADCELL_LOG_FILE)
         self.serial_thread.register_state_callback(self._on_serial_state_change)
@@ -278,7 +296,7 @@ class ShoppingCartApp(QMainWindow):
         self.hide_loading_screen()
         print(f"{message} Identity: {identity}, Role: {role}.\n")
         self.auth_screen.clear_inputs()
-        QTimer.singleShot(100, self.fetch_products_from_api) # Refresh products after login
+        #QTimer.singleShot(100, self.fetch_products_from_api) # Refresh products after login
         self.show_home_screen()
 
     @pyqtSlot(str)
@@ -360,21 +378,34 @@ class ShoppingCartApp(QMainWindow):
 
         self.cart_screen_page.set_cart_products(self.products_in_cart)
 
-    def populate_cart(self):
-        """Create and add product widgets to the cart layout."""
-        # Use the method from CartScreen to clear the layout
-        self.cart_screen_page.clear_products_layout()
-                 
-        for product_data in self.products_in_cart:
-            product_widget = ProductWidget(product_data)
+    def handle_quantity_changed_from_button(self, product_id, change):
+        if change > 0:
+            self.handle_quantity_changed(product_id,change)
+        else:
             
-            # Connect the buttons of this specific widget to handlers
-            product_widget.plus_button.clicked.connect(lambda _, p=product_data: self.change_quantity(p['id'], 1))
-            product_widget.minus_button.clicked.connect(lambda _, p=product_data: self.change_quantity(p['id'], -1))
-            product_widget.remove_button.clicked.connect(lambda _, p=product_data: self.remove_product(p['id']))
-            
-            self.cart_screen_page.products_layout.addWidget(product_widget)
-    
+            product_change = None
+            for product in self.products_in_cart:
+                if product['id'] == product_id:
+                    product_change = product
+            if product_change is not None:        
+                self.block_ui = True
+                self.in_button_minus_time = True
+                self.product_scanned = product_change
+                self.cart_screen_page.set_cart_status(f"Scan to remove {product_change['name']}")
+                self.blocked_weight_before_add = self.weight - float(product_change['unit'])
+
+                # Show custom modal dialog
+                self.block_dialog = BlockedDialog(
+                    message=f"Please remove 1 {product_change['name']} from cart !",
+                    size = 'small'
+                )
+                # self.block_dialog.accepted.connect(
+                #     lambda: self.handle_quantity_changed(product_id, -1)
+                # )
+                print(f"Please remove 1 {product_change['name']}, m = {self.blocked_weight_before_add}")
+                self.block_dialog.exec_()       
+        
+        
     def update_totals(self):
         """Recalculate and display all totals."""
         # Use Decimal for precise calculations to avoid floating point errors
@@ -490,18 +521,52 @@ class ShoppingCartApp(QMainWindow):
         except Exception as e:
             import traceback
             print(traceback.format_exc())
-                    
+
+           
         
     def open_camera_scan_screen(self):
-        if hasattr(self, "camera_screen") and self.camera_screen is not None:
-            if self.stacked_widget.currentWidget() == self.camera_screen:
-                return
-        self._previous_screen = self.stacked_widget.currentWidget()
-        self.camera_screen = CameraScanScreen(self)
-        self.camera_screen.barcode_scanned.connect(self.handle_barcode_scanned)
-        self.camera_screen.back_requested.connect(self._on_camera_scan_back)
-        self.stacked_widget.addWidget(self.camera_screen)
-        self.stacked_widget.setCurrentWidget(self.camera_screen)
+        has_camera = getattr(self, "camera_screen", None) is not None
+        on_camera_screen = has_camera and (self.stacked_widget.currentWidget() == self.camera_screen)
+
+        has_product = self.product_scanned is not None
+        removing = getattr(self, "remove_signal", False)       
+        in_minus_time = getattr(self, "in_button_minus_time", False)  
+        on_cart_screen = self.stacked_widget.currentWidget() == self.cart_screen_page
+
+  
+
+        
+        valid_condition = (
+            (not has_product and not removing and not in_minus_time)   # case 1
+            or (has_product and removing and in_minus_time)            # case 2
+            or (not has_product and removing and not in_minus_time)    # case 3
+        )
+        print(f"[{valid_condition}] on_cart_screen={on_cart_screen}, "
+            f"on_camera_screen={on_camera_screen}, "
+            f"has_product={has_product}, "
+            f"removing={removing}, "
+            f"in_minus_time={in_minus_time}")
+        
+        if on_camera_screen:
+            if not valid_condition:
+                self.show_cart_screen(self.products_in_cart)
+            return
+
+        
+        if on_cart_screen and valid_condition:
+            self._previous_screen = self.stacked_widget.currentWidget()
+            if not has_camera:
+                self.camera_screen = CameraScanScreen(self)
+                self.camera_screen.set_camera_focus()
+                self.camera_screen.barcode_scanned.connect(self.handle_barcode_scanned)
+                self.camera_screen.back_requested.connect(self._on_camera_scan_back)
+                self.stacked_widget.addWidget(self.camera_screen)
+                self.show_cart_screen(self.products_in_cart)
+                
+
+            self.stacked_widget.setCurrentWidget(self.camera_screen)
+
+
 
     def _on_camera_scan_back(self):
         if hasattr(self, '_previous_screen') and self._previous_screen:
@@ -605,32 +670,39 @@ class ShoppingCartApp(QMainWindow):
     def _on_serial_state_change(self, state: int, weight: float, last_stable_weight: float):
         self.serial_state_changed.emit(state, weight, last_stable_weight)
     
+    # pending_state,
+    # temp_last_weight,
+    # current_stable_weight
+    
     @pyqtSlot(int, float, float)
-    def _handle_serial_state_change_gui(self, state: int, weight: float, last_stable_weight: float):
+    def _handle_serial_state_change_gui(self, state: int, current_stable_weight: float, last_stable_weight: float):
         """
         Handle state changes from the serial thread with anti-cheat logic:
         - state: 0=nothing,1=add,2=remove
         - weight: current weight
         - last_stable_weight: weight when state was last 0
         """
-        from widgets.blocked_dialog import BlockedDialog
         if self.product_scanned is not None:
             print(f"_handle_serial_state_change_gui {self.product_scanned['name']} : {state}")
         else:
             print(f"_handle_serial_state_change_gui = None: {state}")
 
-        self.weight = weight
-
         # If UI is blocked, only allow remove when weight close to blocked_weight_before_add
         if getattr(self, 'block_ui', False):
-            if state == 2 and abs(weight - self.blocked_weight_before_add) < 50.0:  # ±50g
+            if state == 2 and self.in_button_minus_time and abs(current_stable_weight - self.blocked_weight_before_add) < 50.0:  # ±50g
+                self.remove_signal = True   
+                
+            elif state == 2 and abs(current_stable_weight - self.blocked_weight_before_add) < 50.0:  # ±50g
+                print("------------- Unlock ----------")
                 self.block_ui = False
                 self.product_scanned = None
                 if hasattr(self, 'block_dialog') and self.block_dialog is not None:
                     self.block_dialog.accept()  # close the dialog
-                    self.block_dialog = None
+                    self.block_dialog = None                
             else:
-                return  # do nothing until removal is correct
+                print(f"-- current = {current_stable_weight} | blocked = {self.blocked_weight_before_add}")
+            
+            return    
 
         if state == 1 and self.product_scanned is not None:  # normal add
             show_info_toast(self, f"++ Added to cart: {self.product_scanned['name']}")
@@ -651,6 +723,7 @@ class ShoppingCartApp(QMainWindow):
             self.cart_screen_page.set_cart_status("")
 
         elif state == 2:  # normal remove
+            self.blocked_weight_before_add = current_stable_weight - last_stable_weight
             self.remove_signal = True
             show_info_toast(self, f"User removed from cart")
 
@@ -660,7 +733,9 @@ class ShoppingCartApp(QMainWindow):
             # Show custom modal dialog
             self.block_dialog = BlockedDialog(message="Warning! Unscanned product detected!")
             self.block_dialog.exec_() 
-      
+            
+        
+        self.weight = current_stable_weight
             
         
     def handle_barcode_scanned(self, barcode):
@@ -694,11 +769,20 @@ class ShoppingCartApp(QMainWindow):
                 if not hasattr(self, 'product_tmp') or not isinstance(self.product_tmp, QLabel):
                     self.cart_screen_page.set_cart_status(self.product_scanned['name'])
                 if self.remove_signal:
+                    # check weight
+                    
                     show_info_toast(self, f"-- Removed from cart: {self.product_scanned['name']}")
                     self.handle_quantity_changed(self.product_scanned['id'],-1)             
                     self.product_scanned = None
                     if not hasattr(self, 'product_tmp') or not isinstance(self.product_tmp, QLabel):
                         self.cart_screen_page.set_cart_status("")
+                    if self.in_button_minus_time:
+                        self.in_button_minus_time = False
+                        self.block_ui = False
+                        if hasattr(self, 'block_dialog') and self.block_dialog is not None:
+                            self.block_dialog.accept()  # close the dialog
+                            self.block_dialog = None     
+                                            
                     self.remove_signal = False
    
                 
@@ -736,6 +820,7 @@ class ShoppingCartApp(QMainWindow):
         self.update_totals()
         
     def handle_refresh_data(self):
+        print("--------------- Refresh ---------------")
         # self.products_in_cart = []
         self.is_request_in_progress = False
         self.last_scanned_barcode = None
@@ -744,6 +829,7 @@ class ShoppingCartApp(QMainWindow):
         self.weight = 0.0
         self.product_scanned = None
         self.blocked_weight_before_add = 0.0
+        self.cart_screen_page.set_cart_status("")
         # self.cart_screen_page.set_cart_products(self.products_in_cart)
         # self.update_totals()
         
