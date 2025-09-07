@@ -4,7 +4,7 @@ import os
 from PyQt5.QtGui import QIcon, QPixmap, QMovie
 
 class AssetManager:
-    BASE_PATH = os.path.join(os.path.dirname(__file__), "..", "screens", "assets")
+    BASE_PATH = os.path.join(os.path.dirname(__file__), "..", "assets")
 
     @staticmethod
     def _build_path(*parts: str) -> str:

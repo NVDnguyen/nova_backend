@@ -3,7 +3,7 @@ from pymongo import MongoClient, ASCENDING, collection
 from .config import settings
 import random
 import os
-
+import json
 # --- Database Connection ---
 # This setup creates a single client that can be shared across the application.
 # PyMongo's client is thread-safe and includes connection pooling.
@@ -22,7 +22,8 @@ def get_orders_collection() -> collection.Collection:
 
 def get_map_collection() -> collection.Collection:
     return db["map"]
-
+def get_carts_collection()-> collection.Collection:
+    return db['carts']
 # --- Database Helpers ---
 def ensure_indexes():
     """Creates unique indexes for collections if they don't exist."""
@@ -39,16 +40,16 @@ UNITS = ["each", "kg", "pack", "bottle", "box"]
 random.seed(42)
 
 def random_location():
-    return {"x": random.randint(30, 470), "y": random.randint(30, 470)}
+    return {"x": 5200, "y": 2400}
+import string
+def random_barcode(length=13):
+    """Generate a random numeric barcode string (EAN-13 style)."""
+    return ''.join(random.choices(string.digits, k=length))
 
 def generate_products(n=20):
     products = []
-    # Add original demo products with locations
-    demo_products = [
-        {'id': 1, 'name': 'Fifa 19', 'subtitle': 'PS4', 'price': 1500000, 'currency': 'VND', 'quantity': 1, 'unit': 'pack', 'product_img_url': 'https://via.placeholder.com/80/cccccc/000000?Text=Game', 'location': [{"x": 100, "y": 100}]},
-        {'id': 2, 'name': 'Glacier White 500GB', 'subtitle': 'PS4', 'price': 8000000, 'currency': 'VND', 'quantity': 1, 'unit': 'each', 'product_img_url': 'https://via.placeholder.com/80/f0f0f0/000000?Text=Console', 'location': [{"x": 200, "y": 200}]},
-        {'id': 3, 'name': 'Platinum Headset', 'subtitle': 'PS4', 'price': 2500000, 'currency': 'VND', 'quantity': 1, 'unit': 'each', 'product_img_url': 'https://via.placeholder.com/80/e0e0e0/000000?Text=Accessory', 'location': [{"x": 300, "y": 300}]},
-    ]
+    # Add original demo products (conform to ProductBase)
+    demo_products = []
     products.extend(demo_products)
     # Add random mock products
     for i in range(n):
@@ -57,12 +58,13 @@ def generate_products(n=20):
             "id": i+100,
             "name": name,
             "subtitle": random.choice(SUBTITLES),
-            "price": random.randint(10000, 2000000),  # VND price range
+            "price": round(random.uniform(1, 100), 2),
             "currency": "VND",
             "quantity": random.randint(1, 50),
             "unit": random.choice(UNITS),
             "product_img_url": "https://via.placeholder.com/80/cccccc/000000?Text=Product",
-            "location": [random_location() for _ in range(random.randint(1, 3))]
+            "location": [random_location() for _ in range(random.randint(1, 3))],
+            "barcode": None
         }
         products.append(product)
     return products
@@ -81,10 +83,35 @@ def seed_database_if_empty():
     products_collection.delete_many({})
     map_collection.delete_many({})
 
-    # Reseed products
-    initial_products = generate_products(20)
-    print("Seeding database with mock products...")
-    products_collection.insert_many(initial_products)
+    # Try to load products from JSONL file
+    
+    seed_file = os.path.join(os.path.dirname(__file__), "tests", "database_seed.jsonl")
+    loaded_products = []
+    if os.path.exists(seed_file):
+        with open(seed_file, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try:
+                        prod = json.loads(line)
+                        # Ensure all required fields exist, fill defaults if missing
+                        prod.setdefault("currency", "VND")
+                        prod.setdefault("barcode", random_barcode())
+                        prod.setdefault("unit", "each")
+                        prod.setdefault("product_img_url", None)
+                        prod.setdefault("location", [random_location() for _ in range(random.randint(1, 3))])
+                        loaded_products.append(prod)
+                    except Exception as e:
+                        print(f"Error loading product from JSONL: {e}")
+
+    if not loaded_products:
+        print("No products loaded from JSONL, generating random samples...")
+        loaded_products = generate_products(20)
+    else:
+        print(f"Loaded {len(loaded_products)} products from JSONL.")
+
+    print("Seeding database with products...")
+    products_collection.insert_many(loaded_products)
     print("Database seeded.")
 
     # Seed default_map.png

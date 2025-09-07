@@ -24,12 +24,8 @@ check_app_exists "$NOVA_MANAGER"
 check_app_exists "$QT_CLIENT"
 
 # v4l2-ctl --list-devices
-# Disable USB autosuspend (ensure webcam always powered)
-echo on | sudo tee /sys/bus/usb/devices/1-1.3/power/control
-
-# Configure Logitech C930e webcam before running the app
-v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=0
-v4l2-ctl -d /dev/video0 -c focus_absolute=200
+# v4l2-ctl -d /dev/video0 -c focus_automatic_continuous=0
+# v4l2-ctl -d /dev/video0 -c focus_absolute=200
 
 # Start Nova Manager
 echo "Starting Nova Manager..."
