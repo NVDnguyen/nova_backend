@@ -9,10 +9,10 @@ from threading import Thread, Event
 import re
 import numpy as np
 ANCHORS = [
-    (1000, 3050),
-    (3270, 3050),
-    (1000, 0),
-    (3270, -150)
+    (1040, 150),
+    (5881, 150),
+    (3811, 1877),
+    (1040, 3025)
 ]
 
 MAX_RANGE = 8000  
@@ -61,8 +61,8 @@ class UWBSerialReader:
                 if line and '=' in line:
                     self.data_queue.put(line)
             except Exception as e:
-                # if "timed out" not in str(e):
-                #     print(f"Serial read error: {e}")
+                if "timed out" not in str(e):
+                    print(f"Serial read error: {e}")
                 time.sleep(0.01)
 
     def get_latest_data(self):

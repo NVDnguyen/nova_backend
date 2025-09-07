@@ -69,6 +69,8 @@ class MapScreen(QWidget):
         self.plot_widget = pg.PlotWidget()
         self.plot_widget.setBackground('w')
         main_layout.addWidget(self.plot_widget)
+        self.plot_widget.hideAxis('left')
+        self.plot_widget.hideAxis('bottom')
 
         # Load image
         self.load_map_image()
@@ -102,7 +104,7 @@ class MapScreen(QWidget):
 
         # Search bar
         self.search_bar = QLineEdit()
-        self.search_bar.setPlaceholderText("🔍 Search for a product...")
+        self.search_bar.setPlaceholderText("Search for a product...")
         self.search_bar.setMinimumHeight(80)
         self.search_bar.setStyleSheet(
             "padding: 10px; font-size: 20px; border-radius: 8px; border: 2px solid #bbb;"
@@ -112,7 +114,7 @@ class MapScreen(QWidget):
 
         # Tracking Mode button
         self.tracking_button = QPushButton("Tracking Mode")
-        self.tracking_button.setMinimumSize(200, 80)
+        self.tracking_button.setMinimumSize(150, 80)
         self.tracking_button.setStyleSheet(
             "font-size: 20px; border-radius: 8px; border: 2px solid #bbb; "
             "background: #f5f6fa; padding: 0px;"
@@ -142,6 +144,31 @@ class MapScreen(QWidget):
         self.floating_bar.raise_()
         # self.floating_bar.show()
         self.floating_bar.show()
+        
+        # toggle button
+        self.toggle_floating_btn = QPushButton("≡", self)
+        self.toggle_floating_btn.setFixedSize(60, 60)
+        self.toggle_floating_btn.setStyleSheet("""
+            QPushButton {
+                font-size: 24px;
+                border-radius: 30px;
+                background: rgba(50, 50, 50, 0.5);
+                color: white;
+            }
+            QPushButton:hover {
+                background: rgba(70, 70, 70, 0.9);
+            }
+        """)
+        self.toggle_floating_btn.clicked.connect(self.toggle_floating_bar)
+        self.toggle_floating_btn.raise_()
+        self.toggle_floating_btn.show()
+        
+    def toggle_floating_bar(self):
+        if self.floating_bar.isVisible():
+            self.floating_bar.hide()
+        else:
+            self.floating_bar.show()
+            self.floating_bar.raise_()
 
     def load_map_image(self):
         try:
@@ -158,15 +185,15 @@ class MapScreen(QWidget):
                 # ImageItem with error handling
                 self.bg = pg.ImageItem(arr)
                 self.bg.setZValue(-200)  # back filter 
-                self.bg.setRect(0, -500, 6900, 4325)
+                self.bg.setRect(0, 0, 6900, 3320)
                 self.plot_widget.addItem(self.bg)
 
                 # limit 
-                self.plot_widget.setXRange(0, 6900)
-                self.plot_widget.setYRange(-500, 3825)
+                self.plot_widget.setXRange(0, 7400)
+                self.plot_widget.setYRange(0, 3825)
                 self.plot_widget.setLimits(
                     xMin=-500, xMax=7400,
-                    yMin=-500, yMax=4325
+                    yMin=-500, yMax=4300
                 )
                 
                 # UI elements with safer initialization
@@ -202,7 +229,7 @@ class MapScreen(QWidget):
             print(f"Error loading map image: {e}")
             # Create a simple fallback plot
             self.plot_widget.setXRange(0, 6900)
-            self.plot_widget.setYRange(-500, 3825)
+            self.plot_widget.setYRange(0, 3325)
 
     def on_click(self, ev):
         """Click to show shortest path"""
@@ -294,7 +321,7 @@ class MapScreen(QWidget):
             distance = np.sqrt((x - self.target[0])**2 + (y - self.target[1])**2)
             
             # Disable navigation if distance < ...mm
-            if distance < 200:
+            if distance < 400:
                 self.path_curve.setData([], [])
                 self.navigation_active = False
                 # Optionally show a message
@@ -424,12 +451,12 @@ class MapScreen(QWidget):
             return
         
         # delete old point
-        if hasattr(self, 'product_markers'):
-            for marker in self.product_markers:
-                self.plot_widget.removeItem(marker)
+        # if hasattr(self, 'product_markers'):
+        #     for marker in self.product_markers:
+        #         self.plot_widget.removeItem(marker)
         
-        self.product_markers = []
-        self.product_texts = []
+        # self.product_markers = []
+        # self.product_texts = []
 
         # new tick point
         for loc in self.product_locations:
@@ -446,7 +473,7 @@ class MapScreen(QWidget):
             # Create text label for product name
             text_item = pg.TextItem(
                 text=self.selected_product, 
-                color=pg.mkColor('blue'),
+                color=pg.mkColor('black'),
                 anchor=(0.5, 1.5)  # Position text above the marker
             )
             text_item.setPos(x, y)
@@ -458,12 +485,19 @@ class MapScreen(QWidget):
         # floating bar
         margin = 10
         self.floating_bar.move(margin, margin)
-        # resize width
         parent_width = self.width()
         max_width = min(420, parent_width - 2 * margin)
         self.floating_bar.setFixedWidth(max_width)
         if self.suggestions_list.isVisible():
             self.position_suggestions_list()
+
+        # reposition toggle button ở góc trái dưới
+        btn_margin = 15
+        self.toggle_floating_btn.move(
+            btn_margin,
+            self.height() - self.toggle_floating_btn.height() - btn_margin
+        )
+
 
     def on_home_clicked(self):
         if self.return_home_callback:

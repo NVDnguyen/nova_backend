@@ -4,8 +4,8 @@ import RPi.GPIO as GPIO
 from config.settings import settings
 # Initialize GPIO
 GPIO.setmode(GPIO.BCM)
-GPIO.setup(settings.VERIFY_PIN, GPIO.OUT, initial=GPIO.LOW)
-GPIO.setup(settings.TRIGGER_BLE_PIN, GPIO.OUT, initial=GPIO.LOW)
+GPIO.setup(settings.VERIFY_PIN, GPIO.OUT, initial=GPIO.HIGH)
+GPIO.setup(settings.TRIGGER_BLE_PIN, GPIO.OUT, initial=GPIO.HIGH)
 
 
 def trigger_checkout(error_count: int):
@@ -18,10 +18,10 @@ def trigger_checkout(error_count: int):
     Whenever this function is called, TRIGGER_PIN goes HIGH.
     """
     # set verify pin
-    GPIO.output(settings.VERIFY_PIN, GPIO.HIGH if error_count == 0 else GPIO.LOW)
+    GPIO.output(settings.VERIFY_PIN, GPIO.LOW if error_count == 0 else GPIO.HIGH)
 
     # trigger pin always HIGH when called
-    GPIO.output(settings.TRIGGER_BLE_PIN, GPIO.HIGH)
+    GPIO.output(settings.TRIGGER_BLE_PIN, GPIO.LOW)
     print(f"[INFO] BLE trigger pin {settings.TRIGGER_BLE_PIN} set HIGH")
 
 

@@ -29,6 +29,7 @@ class CartScreen(QWidget):
         self.init_ui()    
         self.camera_auto = None 
         self.refresh_callback = None
+        
        
 
     

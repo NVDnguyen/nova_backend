@@ -143,16 +143,12 @@ class ShoppingCartApp(QMainWindow):
         pad = screen_geom.height()//50
         layout.setContentsMargins(pad, pad, pad, pad)
         layout.setSpacing(0)
-        # header
-        # self.headline_label = QLabel("Smart Cart By Nova")
-        # self.headline_label.setAlignment(Qt.AlignCenter)
-        # self.headline_label.setStyleSheet("font-size: 20px; font-weight: bold; padding: 14px; background: #f5f5f5;")
-        # layout.addWidget(self.headline_label)
+     
         
         from widgets.holdable_place_holder import HoldablePlaceholder 
         from utils.asset_manager import AssetManager 
         self.headline_placeholder = HoldablePlaceholder(
-            gif_path=AssetManager.get_gif_path("ads", "ads2"),
+            gif_path=AssetManager.get_gif_path("ads", "ads4"),
             height=60
         )
         layout.addWidget(self.headline_placeholder)
@@ -239,11 +235,8 @@ class ShoppingCartApp(QMainWindow):
         self.serial_state_changed.connect(self._handle_serial_state_change_gui)
         self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file=settings.PATH_LOADCELL_LOG_FILE)
         self.serial_thread.register_state_callback(self._on_serial_state_change)
-        self.serial_thread.start()
+        self.serial_thread.start()     
         
-        
-        
-
         
         # 10. Finalize
         print_progress(10, steps[9])
@@ -561,6 +554,16 @@ class ShoppingCartApp(QMainWindow):
                 
 
             self.stacked_widget.setCurrentWidget(self.camera_screen)
+        else:
+            if not on_cart_screen:
+                msg = "Please open cart screen to auto-scan barcode"
+            elif has_product and not removing and not in_minus_time:
+                msg = "Please place each item in the cart first"            
+            else:
+                msg = "Please follow the correct procedure"
+
+            show_error_toast(self, msg)
+            
 
 
 
@@ -727,7 +730,7 @@ class ShoppingCartApp(QMainWindow):
             self.block_ui = True
             self.blocked_weight_before_add = last_stable_weight
             # Show custom modal dialog
-            self.block_dialog = BlockedDialog(message="Warning! Unscanned product detected!")
+            self.block_dialog = BlockedDialog(message="Warning! Unscanned product detected!",on_close=lambda: setattr(self, "block_ui", False))
             self.block_dialog.exec_() 
             
         
