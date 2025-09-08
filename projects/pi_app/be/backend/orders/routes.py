@@ -20,8 +20,9 @@ from ..models import (
     VietQRTransactionState,
     VietQRGenerateResponse,
     OrderStatusResponse,
+    PurchaseLogEntry,
 )
-from ..database import get_orders_collection
+from ..database import get_orders_collection, get_purchase_logs_collection
 from .tasks import process_order
 from ..models import Role
 from .. import auth, config
@@ -139,3 +140,89 @@ def get_order_status(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     
     return order
+
+
+@router.post('/webhook/payment_confirmation')
+async def receive_payment_webhook(
+    webhook_payload: VietQRWebhookPayload,
+    orders_collection: collection.Collection = Depends(get_orders_collection),
+    purchase_logs_collection: collection.Collection = Depends(get_purchase_logs_collection),
+):
+    """
+    Webhook endpoint to receive payment confirmations from VietQR.
+    This endpoint handles payment verification and triggers order processing.
+    """
+    try:
+        # 1. Verify webhook signature
+        payload_string = f"{webhook_payload.paymentRequestId}{webhook_payload.state}{webhook_payload.amount}{webhook_payload.referenceId}{webhook_payload.extraData}"
+        expected_signature = hmac.new(
+            config.settings.VIETQR_WEBHOOK_SECRET_KEY.encode(),
+            payload_string.encode(),
+            hashlib.sha256
+        ).hexdigest()
+        
+        if not hmac.compare_digest(webhook_payload.signature, expected_signature):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid signature")
+        
+        # 2. Find the order
+        order_id = webhook_payload.referenceId
+        order = await orders_collection.find_one({"order_id": order_id})
+        if not order:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+        
+        order_obj = OrderHistoryItem.model_validate(order)
+        
+        # 3. Handle payment based on state
+        if webhook_payload.state == VietQRTransactionState.SUCCESS:
+            # Verify amount matches
+            if webhook_payload.amount != int(order_obj.total_cost):
+                print(f"--- [WEBHOOK] Amount mismatch for order {order_id}: expected {int(order_obj.total_cost)}, got {webhook_payload.amount} ---")
+                await orders_collection.update_one(
+                    {"order_id": order_id},
+                    {"$set": {"status": OrderStatus.FAILED}}
+                )
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Amount mismatch")
+            
+            # Mark order as paid
+            await orders_collection.update_one(
+                {"order_id": order_id},
+                {"$set": {"status": OrderStatus.PAID}}
+            )
+            
+            # Log the purchase
+            try:
+                purchase_log_entry = PurchaseLogEntry(
+                    user_identity=order_obj.user_identity,
+                    order_id=order_id,
+                    items=order_obj.items,
+                    subtotal=order_obj.subtotal,
+                    shipping_cost=order_obj.shipping_cost,
+                    total_cost=order_obj.total_cost,
+                    timestamp=datetime.utcnow(),
+                    payment_status="PAID",
+                    session_id=None  # Add session tracking if available
+                )
+                await purchase_logs_collection.insert_one(purchase_log_entry.model_dump())
+                print(f"--- [WEBHOOK] Purchase logged for order {order_id} by user {order_obj.user_identity} ---")
+            except Exception as log_error:
+                print(f"Failed to log purchase for order {order_id}: {log_error}")
+            
+            # Trigger inventory processing
+            process_order.delay(order_id)
+            print(f"--- [WEBHOOK] Payment confirmed for order {order_id}. Processing inventory... ---")
+            
+        elif webhook_payload.state == VietQRTransactionState.FAILED:
+            # Mark order as failed
+            await orders_collection.update_one(
+                {"order_id": order_id},
+                {"$set": {"status": OrderStatus.FAILED}}
+            )
+            print(f"--- [WEBHOOK] Payment failed for order {order_id} ---")
+        
+        return {"message": "Webhook processed successfully"}
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"--- [WEBHOOK] Error processing webhook: {e} ---")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Webhook processing failed")

@@ -5,7 +5,7 @@ import redis
 from datetime import datetime
 
 from .. import config
-from ..models import OrderHistoryItem, OrderStatus
+from ..models import OrderHistoryItem, OrderStatus, PurchaseLogEntry
 
 # --- Helper function to get a database client within the worker ---
 def get_db_client():
@@ -23,6 +23,7 @@ def process_order(self, order_id: str):
     db = client["shopping_cart_db"]
     products_collection = db["products"]
     order_history_collection = db["order_history"]
+    purchase_logs_collection = db["purchase_logs"]
     
     order_data = order_history_collection.find_one({"order_id": order_id})
     if not order_data or order_data.get("status") != OrderStatus.PAID:
@@ -53,6 +54,24 @@ def process_order(self, order_id: str):
 
     # If all items are reserved, mark the order as completed
     order_history_collection.update_one({"order_id": order_id}, {"$set": {"status": OrderStatus.COMPLETED}})
+
+    # Log the completion status update
+    try:
+        purchase_log_entry = PurchaseLogEntry(
+            user_identity=order.user_identity,
+            order_id=order_id,
+            items=order.items,
+            subtotal=order.subtotal,
+            shipping_cost=order.shipping_cost,
+            total_cost=order.total_cost,
+            timestamp=datetime.utcnow(),
+            payment_status="COMPLETED",
+            session_id=None
+        )
+        purchase_logs_collection.insert_one(purchase_log_entry.model_dump())
+        print(f"--- [CELERY WORKER] Order completion logged for order {order_id} ---")
+    except Exception as log_error:
+        print(f"Failed to log order completion for {order_id}: {log_error}")
 
     client.close()
     print(f"--- [CELERY WORKER] INVENTORY FOR ORDER {order_id} PROCESSED SUCCESSFULLY ---\n")
