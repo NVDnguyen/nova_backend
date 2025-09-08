@@ -1,27 +1,49 @@
-# qt_client/screens/map_screen.py
+# screens/map_sreen.py
 import sys
 import os
 import numpy as np
-
-# Set Qt platform plugin before importing PyQt5 to fix potential SIGBUS errors on macOS
-if sys.platform == 'darwin':  # macOS
-    os.environ.setdefault('QT_MAC_WANTS_LAYER', '1')
-    os.environ.setdefault('QT_LOGGING_RULES', '*.debug=false')
-
-import pyqtgraph as pg
+from functools import lru_cache
+import asyncio
+import aiohttp
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QLineEdit, QListWidget, QLabel, QHBoxLayout, 
     QMessageBox, QPushButton
 )
-from PyQt5.QtCore import Qt, QPoint, QTimer, QProcess, QProcessEnvironment
+from PyQt5.QtCore import Qt, QPoint, QTimer, QProcess, QProcessEnvironment, QRunnable, QThreadPool, pyqtSignal, QObject
 from PyQt5.QtGui import QColor
 from PIL import Image
-import requests
+import pyqtgraph as pg
+import io
 from utils.serial_reader import UWBSerialReader
 import time
-import io 
-
+import aiohttp
+import requests
 Image.MAX_IMAGE_PIXELS = None
+
+# Set Qt platform plugin for macOS compatibility
+if sys.platform == 'darwin':
+    os.environ.setdefault('QT_MAC_WANTS_LAYER', '1')
+    os.environ.setdefault('QT_LOGGING_RULES', '*.debug=false')
+
+class WorkerSignals(QObject):
+    result = pyqtSignal(list)
+    error = pyqtSignal(str)
+
+class SearchWorker(QRunnable):
+    def __init__(self, base_url, text):
+        super().__init__()
+        self.base_url = base_url
+        self.text = text
+        self.signals = WorkerSignals()
+
+    def run(self):
+        try:
+            # Use synchronous requests for simplicity in QRunnable
+            resp = requests.get(f"{self.base_url}/api/map/search", params={"q": self.text}, timeout=3)
+            resp.raise_for_status()
+            self.signals.result.emit(resp.json())
+        except Exception as e:
+            self.signals.error.emit(str(e))
 
 class MapScreen(QWidget):
     def __init__(self, api_base_url, return_home_callback=None):
@@ -29,34 +51,38 @@ class MapScreen(QWidget):
         self.api_base_url = api_base_url
         self.return_home_callback = return_home_callback
         
-        # tracking atribute
+        # Tracking attributes
         self.uwb_reader = None
         self.position_history = []
         self.trail_history = []
         self.target = None
         self.fps_time = time.time()
-        self.tracking_mode = False  #mode
-
+        self.tracking_mode = False
         self.selected_product = None
         self.product_locations = []
         self.product_markers = []
         self.product_texts = []
         self.navigation_active = False
+        self.threadpool = QThreadPool()
+        self.search_cache = {}  # Cache for search results
+        self.debounce_timer = QTimer(self)  # Debounce timer for search
+        self.debounce_timer.setSingleShot(True)
+        self.debounce_timer.timeout.connect(self.perform_search)
 
-        # Initialize pyqtgraph with safe settings for macOS
+        # Initialize pyqtgraph with safe settings
         try:
             pg.setConfigOptions(antialias=True, useOpenGL=False)
             pg.setConfigOption('background', 'w')
             pg.setConfigOption('foreground', 'k')
         except Exception as e:
             print(f"Warning: Could not set pyqtgraph config: {e}")
-        
+
         self.init_ui()
-        
-        # Timer 
+
+        # Timer for plot updates
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_plot)
-        self.timer.start(10) 
+        self.timer.start(10)
 
     def init_ui(self):
         # Main layout
@@ -82,11 +108,11 @@ class MapScreen(QWidget):
         )
         self.floating_bar.setMinimumWidth(0)
         self.floating_bar.setMaximumWidth(420)
-        
+
         floating_layout = QVBoxLayout(self.floating_bar)
         floating_layout.setContentsMargins(8, 8, 8, 8)
         floating_layout.setSpacing(6)
-        
+
         # Search row
         search_row = QHBoxLayout()
         search_row.setSpacing(6)
@@ -136,16 +162,14 @@ class MapScreen(QWidget):
         self.suggestions_list.setMaximumHeight(180)
         self.suggestions_list.hide()
 
-        # floating
+        # Position floating bar
         self.floating_bar.move(10, 100)
         self.floating_bar.setMinimumHeight(65)
-        # self.floating_bar.raise_()
         self.floating_bar.adjustSize()
         self.floating_bar.raise_()
-        # self.floating_bar.show()
         self.floating_bar.show()
-        
-        # toggle button
+
+        # Toggle button
         self.toggle_floating_btn = QPushButton("≡", self)
         self.toggle_floating_btn.setFixedSize(60, 60)
         self.toggle_floating_btn.setStyleSheet("""
@@ -162,7 +186,7 @@ class MapScreen(QWidget):
         self.toggle_floating_btn.clicked.connect(self.toggle_floating_bar)
         self.toggle_floating_btn.raise_()
         self.toggle_floating_btn.show()
-        
+
     def toggle_floating_bar(self):
         if self.floating_bar.isVisible():
             self.floating_bar.hide()
@@ -172,31 +196,25 @@ class MapScreen(QWidget):
 
     def load_map_image(self):
         try:
-            #v backend img
             resp = requests.get(f"{self.api_base_url}/api/map/map_image")
             if resp.ok:
                 image_bytes = resp.content
-                
-                # img process with safety checks
                 img = Image.open(io.BytesIO(image_bytes))
                 arr = np.array(img)
-                arr = np.rot90(arr, k=3) 
+                arr = np.rot90(arr, k=3)
 
-                # ImageItem with error handling
                 self.bg = pg.ImageItem(arr)
-                self.bg.setZValue(-200)  # back filter 
+                self.bg.setZValue(-200)
                 self.bg.setRect(0, 0, 6900, 3320)
                 self.plot_widget.addItem(self.bg)
 
-                # limit 
                 self.plot_widget.setXRange(0, 7400)
                 self.plot_widget.setYRange(0, 3825)
                 self.plot_widget.setLimits(
                     xMin=-500, xMax=7400,
                     yMin=-500, yMax=4300
                 )
-                
-                # UI elements with safer initialization
+
                 self.target_scatter = self.plot_widget.plot(
                     [], [], pen=None, symbol='x', symbolSize=20,
                     symbolBrush='g'
@@ -217,22 +235,18 @@ class MapScreen(QWidget):
                     anchor=(0.5, -1.0)
                 )
                 self.plot_widget.addItem(self.fpt_text)
-                
-                # hide 
+
                 self.fpt_scatter.hide()
                 self.trail_curve.hide()
                 self.fpt_text.hide()
-                
-                # Click
+
                 self.plot_widget.scene().sigMouseClicked.connect(self.on_click)
         except Exception as e:
             print(f"Error loading map image: {e}")
-            # Create a simple fallback plot
             self.plot_widget.setXRange(0, 6900)
             self.plot_widget.setYRange(0, 3325)
 
     def on_click(self, ev):
-        """Click to show shortest path"""
         pos = ev.scenePos()
         vb = self.plot_widget.getViewBox()
         mp = vb.mapSceneToView(pos)
@@ -249,139 +263,130 @@ class MapScreen(QWidget):
         else:
             self.stop_tracking()
             self.tracking_button.setText("Tracking Mode")
-    
+
     def start_tracking(self):
-        """tracking mode"""
         if self.uwb_reader is None:
             self.uwb_reader = UWBSerialReader(port='/dev/ttyACM0', baudrate=115200)
-        
+
         if not self.uwb_reader.start_reading():
             QMessageBox.warning(self, "Connection Error", "Could not connect to UWB device.")
             self.tracking_button.setText("Tracking Mode")
             return
-        
-        # Show
+
         self.fpt_scatter.show()
         self.trail_curve.show()
         self.fpt_text.show()
-        
-        # reset history cor
         self.position_history = []
         self.trail_history = []
-        
         self.tracking_mode = True
 
     def stop_tracking(self):
-        """Dừng tracking"""
         if self.uwb_reader:
             self.uwb_reader.stop_reading()
-        
-        # hide
         self.fpt_scatter.hide()
         self.trail_curve.hide()
         self.fpt_text.hide()
-        
         self.tracking_mode = False
 
     def update_plot(self):
-        """Cập nhật vị trí tag"""
         if not self.tracking_mode or not self.uwb_reader or not self.uwb_reader.is_reading:
             return
-        
+
         raw_data = self.uwb_reader.get_latest_data()
         if not raw_data:
             return
-        
-        # process raw
+
         pos = self.uwb_reader.process_data(raw_data)
         if pos is None:
             return
-        
-        # Median filter
+
         self.position_history.append(pos)
         if len(self.position_history) > 60:
             self.position_history.pop(0)
         filtered = np.median(np.array(self.position_history), axis=0)
         x, y = filtered[0], filtered[1]
-        
-        # draw TAG
+
         self.fpt_scatter.setData([x], [y])
         self.fpt_text.setPos(x, y)
-        
-        # draw trail
+
         self.trail_history.append(filtered)
         if len(self.trail_history) > 50:
             self.trail_history.pop(0)
         trail = np.array(self.trail_history)
         self.trail_curve.setData(trail[:,0], trail[:,1])
-        
-        # Draw navigation path if active
+
         if self.navigation_active and self.target is not None:
-            # Calculate distance to target
             distance = np.sqrt((x - self.target[0])**2 + (y - self.target[1])**2)
-            
-            # Disable navigation if distance < ...mm
             if distance < 400:
                 self.path_curve.setData([], [])
                 self.navigation_active = False
-                # Optionally show a message
                 QMessageBox.information(self, "Navigation", "You have reached your destination!")
             else:
-                # Draw path to target
                 lx = [x, self.target[0]]
                 ly = [y, self.target[1]]
                 self.path_curve.setData(lx, ly)
-        
-        # Update FPS
+
         now = time.time()
         fps = 1.0 / (now - self.fps_time)
         self.fps_time = now
         self.setWindowTitle(f"UWB Tracking (FPS: {fps:.1f})")
 
     def on_search_text_changed(self, text):
-        if not text:
+        """Debounce search input to prevent spamming requests."""
+        self.debounce_timer.stop()
+        if text:
+            self.debounce_timer.start(300)  # 300ms debounce delay
+        else:
             self.suggestions_list.clear()
             self.suggestions_list.hide()
+
+    def perform_search(self):
+        """Execute search with caching and background worker."""
+        text = self.search_bar.text()
+        if not text:
             return
-        
-        try:
-            resp = requests.get(f"{self.api_base_url}/api/map/search", params={"q": text})
-            if resp.ok:
-                suggestions = resp.json()
-                self.suggestions_list.clear()
-                if suggestions:
-                    self.suggestions_list.addItems(suggestions)
-                    self.position_suggestions_list()
-                    self.suggestions_list.show()
-                    self.search_bar.setFocus()
-                else:
-                    self.suggestions_list.hide()
-            else:
-                self.suggestions_list.clear()
-                self.suggestions_list.addItem(f"Error: {resp.status_code} {resp.reason}")
-                self.position_suggestions_list()
-                self.suggestions_list.show()
-                self.search_bar.setFocus()
-        except Exception as e:
-            self.suggestions_list.clear()
-            self.suggestions_list.addItem(f"Error: {str(e)}")
+
+        # Check cache first
+        if text in self.search_cache:
+            self.display_suggestions(self.search_cache[text])
+            return
+
+        # Run search in background
+        worker = SearchWorker(self.api_base_url, text)
+        worker.signals.result.connect(self.display_suggestions)
+        worker.signals.error.connect(self.display_error)
+        self.threadpool.start(worker)
+
+    def display_suggestions(self, suggestions):
+        """Display search suggestions and cache results."""
+        text = self.search_bar.text()
+        self.search_cache[text] = suggestions  # Cache the result
+        self.suggestions_list.clear()
+        if suggestions:
+            self.suggestions_list.addItems(suggestions)
             self.position_suggestions_list()
             self.suggestions_list.show()
             self.search_bar.setFocus()
+        else:
+            self.suggestions_list.hide()
+
+    def display_error(self, error):
+        """Display error in suggestions list."""
+        self.suggestions_list.clear()
+        self.suggestions_list.addItem(f"Error: {error}")
+        self.position_suggestions_list()
+        self.suggestions_list.show()
+        self.search_bar.setFocus()
 
     def position_suggestions_list(self):
-        # Position the suggestions list globally under the search bar
         search_bar_geom = self.search_bar.geometry()
         global_pos = self.search_bar.mapToGlobal(QPoint(0, search_bar_geom.height()))
-        
-        # auto width height
         max_text_width = self.suggestions_list.sizeHintForColumn(0) + 10
         width = max(search_bar_geom.width(), max_text_width, 300)
-
         row_height = self.suggestions_list.sizeHintForRow(0) or 24
         visible_count = min(self.suggestions_list.count(), 6)
         height = row_height * visible_count + 10
-        
+
         self.suggestions_list.setGeometry(global_pos.x(), global_pos.y(), width, height)
         self.suggestions_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.suggestions_list.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
@@ -395,7 +400,7 @@ class MapScreen(QWidget):
                 min-height: 40px;
             }
             QScrollBar:vertical {
-                width: 30ccpx;         
+                width: 30px;         
                 margin: 2px 0 2px 0;
                 border-radius: 4px;
             }
@@ -410,7 +415,7 @@ class MapScreen(QWidget):
         """)
 
     def on_suggestion_clicked(self, item):
-        self.suggestions_list.hide()  # Hide after selection
+        self.suggestions_list.hide()
         product_name = item.text()
         self.selected_product = product_name
         try:
@@ -420,10 +425,7 @@ class MapScreen(QWidget):
                 self.product_details = product
                 self.product_locations = product.get("location", [])
                 self.update_map_with_locations()
-                
-                # Set navigation to the first product location
                 if self.product_locations:
-                    # Use the first location for navigation
                     loc = self.product_locations[0]
                     x = loc.get("x", 0)
                     y = loc.get("y", 0)
@@ -441,40 +443,31 @@ class MapScreen(QWidget):
         details += f"Quantity: {product.get('quantity', '')}\n"
         QMessageBox.information(self, "Product Details", details)
 
-    # def update_marker_animation(self):
-    #     self.animation_phase = (self.animation_phase + 1) % 24  # 24 frames per loop
-    #     self.update_map_with_locations()
-
     def update_map_with_locations(self):
-        # tick point
         if not self.product_locations:
             return
-        
-        # delete old point
-        # if hasattr(self, 'product_markers'):
-        #     for marker in self.product_markers:
-        #         self.plot_widget.removeItem(marker)
-        
-        # self.product_markers = []
-        # self.product_texts = []
 
-        # new tick point
+        # Clear old markers and texts
+        for marker in self.product_markers:
+            self.plot_widget.removeItem(marker)
+        for text in self.product_texts:
+            self.plot_widget.removeItem(text)
+        self.product_markers = []
+        self.product_texts = []
+
         for loc in self.product_locations:
             x = loc.get("x", 0)
             y = loc.get("y", 0)
-            
-            # marker
             marker = pg.ScatterPlotItem([x], [y], size=20, symbol='s', 
                                         brush=pg.mkBrush(QColor(255, 0, 0, 200)),
                                         pen=pg.mkPen(QColor(0, 0, 0)))
             self.plot_widget.addItem(marker)
             self.product_markers.append(marker)
 
-            # Create text label for product name
             text_item = pg.TextItem(
                 text=self.selected_product, 
                 color=pg.mkColor('black'),
-                anchor=(0.5, 1.5)  # Position text above the marker
+                anchor=(0.5, 1.5)
             )
             text_item.setPos(x, y)
             self.plot_widget.addItem(text_item)
@@ -482,7 +475,6 @@ class MapScreen(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # floating bar
         margin = 10
         self.floating_bar.move(margin, margin)
         parent_width = self.width()
@@ -491,13 +483,11 @@ class MapScreen(QWidget):
         if self.suggestions_list.isVisible():
             self.position_suggestions_list()
 
-        # reposition toggle button ở góc trái dưới
         btn_margin = 15
         self.toggle_floating_btn.move(
             btn_margin,
             self.height() - self.toggle_floating_btn.height() - btn_margin
         )
-
 
     def on_home_clicked(self):
         if self.return_home_callback:
