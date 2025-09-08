@@ -171,3 +171,44 @@ class VietQRGenerateResponse(BaseModel):
     code: str
     desc: str
     data: Optional[VietQRGenerateResponseData] = None
+
+
+# --- Cart Operation Models ---
+class CartOpRequest(BaseModel):
+    """Request model for cart operations (add/remove items)."""
+    barcode: str = Field(..., description="Barcode of the product to add/remove")
+    action: str = Field(..., description="Operation to perform: 'add' or 'remove'")
+    quantity: int = Field(..., ge=1, description="Quantity to add or remove")
+
+
+class CartOpResponse(BaseModel):
+    """Response model for cart operations."""
+    success: bool = Field(..., description="Whether the operation was successful")
+    message: str = Field(..., description="Status message for the operation")
+    cart_total_items: int = Field(..., ge=0, description="Total items in cart after operation")
+
+
+# --- Logging Models ---
+class CartLogEntry(BaseModel):
+    """Model for logging cart operations."""
+    user_identity: str
+    action: str  # "add" or "remove"
+    product_barcode: str
+    product_name: str
+    product_price: float
+    quantity: int
+    timestamp: datetime
+    session_id: Optional[str] = None
+
+
+class PurchaseLogEntry(BaseModel):
+    """Model for logging completed purchases."""
+    user_identity: str
+    order_id: str
+    items: List[Product]
+    subtotal: float
+    shipping_cost: float
+    total_cost: float
+    timestamp: datetime
+    payment_status: str
+    session_id: Optional[str] = None

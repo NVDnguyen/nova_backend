@@ -12,12 +12,11 @@ services:
     # Mount code vào container để phát triển hot-reload
     volumes:
       - ./backend:/app/backend
+      - .env:/app/backend/.env
     # Expose port
     ports:
       - "5001:5000"
     # Load .env 
-    env_file:
-      - ./.env
     depends_on:
       - mongo
       - redis
@@ -34,8 +33,7 @@ services:
     command: celery -A backend.celery_app worker --loglevel=info
     volumes:
       - ./backend:/app/backend
-    env_file:
-      - ./.env
+      - .env:/app/backend/.env
     depends_on:
       - mongo
       - redis

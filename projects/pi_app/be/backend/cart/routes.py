@@ -2,11 +2,15 @@
 
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List
-from ..models import Product, CartOpRequest, CartOpResponse
+from datetime import datetime
+from ..models import Product, CartOpRequest, CartOpResponse, CartLogEntry
 from ..auth import get_current_user, TokenData
-from backend.database import get_carts_collection, get_products_collection
+from backend.database import get_carts_collection, get_products_collection, get_cart_logs_collection
 
-router = APIRouter()
+router = APIRouter(
+    prefix="/api/cart",
+    tags=["Cart"]
+)
 
 
 @router.post("/op", response_model=CartOpResponse)
@@ -26,6 +30,7 @@ async def cart_operation(
         # Get MongoDB collections
         products_collection = get_products_collection()
         carts_collection = get_carts_collection()
+        cart_logs_collection = get_cart_logs_collection()
         
         # 1. Validate product exists
         product = await products_collection.find_one({"barcode": request.barcode})
@@ -105,6 +110,23 @@ async def cart_operation(
         # 5. Get updated cart for response
         updated_cart = await carts_collection.find_one({"user_identity": user.identity})
         total_items = sum(item.get("quantity", 0) for item in updated_cart.get("items", []))
+        
+        # 6. Log the cart operation
+        try:
+            cart_log_entry = CartLogEntry(
+                user_identity=user.identity,
+                action=request.action,
+                product_barcode=request.barcode,
+                product_name=product.get("name", ""),
+                product_price=product.get("price", 0),
+                quantity=request.quantity,
+                timestamp=datetime.utcnow(),
+                session_id=getattr(user, 'session_id', None)
+            )
+            await cart_logs_collection.insert_one(cart_log_entry.model_dump())
+        except Exception as log_error:
+            # Log the error but don't fail the cart operation
+            print(f"Failed to log cart operation: {log_error}")
         
         return CartOpResponse(
             success=True,
