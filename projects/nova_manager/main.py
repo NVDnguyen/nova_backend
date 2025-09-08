@@ -11,7 +11,7 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QFrame, QLabel, QProgres
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont
 import sys
-
+import random
 # Define tag pattern for git tags (e.g., v1.0.0)
 TAG_PATTERN = r"v\d+\.\d+\.\d+"
 
@@ -254,8 +254,6 @@ def pull_updates():
     if not latest_tag:
         logging.error("No latest tag found, cannot sync with remote")
         return False, "No latest tag found"
-    # For testing purposes, we can skip actual git operations
-    return False, "..."
     commands = [
         "git fetch origin --tags",
         f"git checkout {latest_tag}",
@@ -338,6 +336,9 @@ def run_update_process(gui):
     try:
         gui.progress_updated.emit(10)
         gui.status_updated.emit("Checking for updates...")
+        
+        gui.status_updated.emit(f"")
+        
         has_update, current_tag = check_for_updates()
         if gui.cancelled:
             return
@@ -400,8 +401,55 @@ def run_update_process(gui):
         if not rollback_success:
             gui.result_shown.emit(f"Rollback failed: {rollback_error}. Manual intervention required.", "red")
             return
+        
+def run_update_process_simulated(gui):
+    """Simulate update process with smooth progress to launching"""
+    try:
+        gui.progress_updated.emit(10)
+        gui.status_updated.emit("Checking for updates...")
+        time.sleep(0.6)
 
-def main():
+        gui.status_updated.emit("No updates available. Preparing to launch SCI...")
+        gui.start_spinner()
+
+        current = 10
+        while current < 100:
+            if gui.cancelled:
+                gui.complete_event.set()
+                gui.spinner_timer.stop()
+                return
+            step = random.randint(4, 12)
+            current = min(100, current + step)
+            gui.progress_updated.emit(current)
+
+            if current < 40:
+                gui.status_updated.emit("Initializing components...")
+            elif current < 70:
+                gui.status_updated.emit("Preparing runtime...")
+            elif current < 95:
+                gui.status_updated.emit("Finalizing...")
+            else:
+                gui.status_updated.emit("Launching SCI...")
+
+            time.sleep(0.35)
+
+        gui.complete_event.set()
+        gui.spinner_timer.stop()
+
+        success, error = run_program(gui)
+        if gui.cancelled:
+            return
+        if not success:
+            gui.result_shown.emit(f"Program failed to run: {error}", "red")
+            return
+
+        gui.result_shown.emit("No updates. SCI launched successfully.", "green")
+
+    except Exception as e:
+        logging.error(f"Unexpected error in simulate: {str(e)}")
+        gui.result_shown.emit(f"Unexpected error: {str(e)}", "red")
+
+def main(mode="real"):
     # Verify repository path
     if not icc_25_nova_path or not os.path.exists(icc_25_nova_path):
         logging.error(f"Repository path {icc_25_nova_path} does not exist")
@@ -417,9 +465,23 @@ def main():
     # Initialize Qt application
     app = QApplication(sys.argv)
     gui = UpdateGUI()
-    threading.Thread(target=lambda: run_update_process(gui), daemon=True).start()
+
+    if mode == "simulate":
+        threading.Thread(target=lambda: run_update_process_simulated(gui), daemon=True).start()
+    else:
+        threading.Thread(target=lambda: run_update_process(gui), daemon=True).start()
+
     gui.show()
     sys.exit(app.exec_())
 
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1:
+        arg_mode = sys.argv[1].lower()
+        if arg_mode not in ["real", "simulate"]:
+            print("Usage: python script.py [real|simulate]")
+            sys.exit(1)
+    else:
+        arg_mode = "real"
+
+    main(mode=arg_mode)
