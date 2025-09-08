@@ -1,92 +1,5 @@
 # utils/serial_controller.py
 
-# import time
-# import serial
-# from PyQt5.QtCore import QThread, pyqtSignal
-
-# class SerialReaderThread(QThread):
-#     """
-#     A QThread to read from the serial port continuously.
-#     Emits a signal with the data read.
-#     """
-#     new_data_received = pyqtSignal(str)
-#     error_occurred = pyqtSignal(str)
-#     finished_signal = pyqtSignal()
-
-#     def __init__(self, port, baudrate, timeout=1):
-#         super().__init__()
-#         self.port = port
-#         self.baudrate = baudrate
-#         self.timeout = timeout
-#         self.running = True
-#         self.ser = None
-
-#     def run(self):
-#         while self.running:
-#             try:
-#                 self.ser = serial.Serial(self.port, self.baudrate, timeout=self.timeout)
-#                 self.new_data_received.emit(f"Successfully connected to {self.port}\n")
-#                 while self.running:
-#                     if self.ser.in_waiting > 0:
-#                         line = self.ser.readline().decode('utf-8', errors='replace').rstrip()
-#                         self.new_data_received.emit(line + "\n")
-#                     time.sleep(0.1) # Small delay to prevent high CPU usage
-#             except serial.SerialException as e:
-#                 self.error_occurred.emit(f"Serial Error: {e}\n")
-#                 time.sleep(3)  # Delay 3 seconds after error before retrying
-#             finally:
-#                 if self.ser and self.ser.is_open:
-#                     self.ser.close()
-#                     self.new_data_received.emit(f"Serial port {self.port} closed.\n")
-#         self.finished_signal.emit()
-
-#     def stop(self):
-#         self.running = False
-
-# class SerialWriterThread(QThread):
-#     """
-#     A QThread to write data to the serial port.
-#     Emits signals for success or error.
-#     """
-#     write_success = pyqtSignal(str)
-#     error_occurred = pyqtSignal(str)
-#     finished_signal = pyqtSignal()
-
-#     def __init__(self, port, baudrate, timeout=1):
-#         super().__init__()
-#         self.port = port
-#         self.baudrate = baudrate
-#         self.timeout = timeout
-#         self.ser = None
-#         self.data_queue = []
-#         self.running = True
-
-#     def run(self):
-#         try:
-#             self.ser = serial.Serial(self.port, self.baudrate, timeout=self.timeout)
-#             while self.running:
-#                 if self.data_queue:
-#                     data = self.data_queue.pop(0)
-#                     try:
-#                         self.ser.write(data.encode('utf-8'))
-#                         self.write_success.emit(f"Sent: {data}")
-#                     except serial.SerialException as e:
-#                         self.error_occurred.emit(f"Write Error: {e}")
-#                 time.sleep(0.05)
-#         except serial.SerialException as e:
-#             self.error_occurred.emit(f"Serial Error: {e}")
-#         finally:
-#             if self.ser and self.ser.is_open:
-#                 self.ser.close()
-#             self.finished_signal.emit()
-
-#     def send(self, data):
-#         self.data_queue.append(data)
-
-#     def stop(self):
-#         self.running = False
-# utils/serial_controller.py
-
 import time
 import serial
 from PyQt5.QtCore import QThread, pyqtSignal
@@ -156,10 +69,7 @@ class SILABSUARTReader:
     def process_packet(self, payload):
         """Process a valid packet."""
         if len(payload) == self._DATA_SIZE:
-            state, weight = struct.unpack('<Bf', bytes(payload))
-            #print(f"Received valid packet: state={state}, weight={weight}")
-            print(f"Received valid packet: state={state}, weight={weight}")
-            
+            state, weight = struct.unpack('<Bf', bytes(payload))           
             self.rx_state = self._RX_STATE_WAIT_HEADER
             return {'state': state, 'weight': weight}
         else:
@@ -178,8 +88,7 @@ class SILABSUARTReader:
                 if byte == 0xFE:
                     self.rx_buffer = bytearray([byte])
                     self.rx_state = self._RX_STATE_WAIT_LENGTH
-                else:
-                    print(f"Invalid header: {hex(byte)}")
+    
 
             elif self.rx_state == self._RX_STATE_WAIT_LENGTH:
                 self.expected_len = byte
@@ -193,9 +102,11 @@ class SILABSUARTReader:
 
             elif self.rx_state == self._RX_STATE_RECEIVING:
                 self.rx_buffer.append(byte)
-                if len(self.rx_buffer) == self.expected_len + 4:
+                if len(self.rx_buffer) >= self.expected_len + 4:
                     payload = self.rx_buffer[2:2 + self.expected_len]
-                    crc_received = (self.rx_buffer[-2] << 8) | self.rx_buffer[-1]
+                    # crc_received = self.rx_buffer[-2] | (self.rx_buffer[-1] << 8) # big-endian
+                    crc_received = self.rx_buffer[-1] | (self.rx_buffer[-2] << 8)  # little-endian
+
                     crc_calculated = self.calculate_crc16(payload)
 
                     if crc_received == crc_calculated:
@@ -291,3 +202,30 @@ class SerialWriterThread(QThread):
         if self.serial and self.serial.is_open:
             self.serial.close()
         self.wait(1000)
+        
+        
+        
+def main():
+    port = '/dev/ttyUSB0'
+    baudrate = 115200
+
+    uart = SILABSUARTReader(serial_port=port, baud_rate=baudrate)
+    try:
+        uart.open_serial()
+        print(f"[INFO] Serial port {port} opened at {baudrate} baud.")
+
+        while True:
+            packet = uart.read_uart()
+            if packet:
+                print(f"[DATA] {packet}")
+            time.sleep(0.01)  
+    except KeyboardInterrupt:
+        print("\n[INFO] Stopped by user.")
+    except Exception as e:
+        print(f"[ERROR] {e}")
+    finally:
+        uart.close_serial()
+        print("[INFO] Serial port closed.")
+
+if __name__ == "__main__":
+    main()

@@ -1,10 +1,14 @@
 # screens/auth_screen.py
 
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-                             QLineEdit, QPushButton, QFrame, QFormLayout,
-                             QStackedWidget, QScrollArea)
+from PyQt5.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QFrame, QFormLayout, QStackedWidget, QScrollArea, QSizePolicy
+)
 from PyQt5.QtCore import pyqtSignal, Qt
-
+from PyQt5.QtGui import QPixmap
+import os
+from utils.asset_manager import AssetManager
+from config.stylesheet import STYLESHEET
 class AuthScreen(QWidget):
     """
     A QWidget that provides a stacked layout for handling different
@@ -26,70 +30,87 @@ class AuthScreen(QWidget):
         self.init_ui()
 
     def init_ui(self):
-        """Initializes the UI components and layout."""
-        # Set all backgrounds to white
-        self.setStyleSheet("""
-            QWidget, QFrame, QScrollArea, QStackedWidget, QLabel, QLineEdit, QPushButton {
-                background: #fff;
-            }
-        """)
+        self.setStyleSheet(STYLESHEET['auth'])
 
-        main_layout = QHBoxLayout(self)
-        main_layout.setAlignment(Qt.AlignCenter)
+        # ===== Main layout =====
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+        main_layout.setSpacing(10)
 
+        # ===== Content layout =====
+        content_layout = QHBoxLayout()
+        content_layout.setSpacing(30)
+
+        # Left: stacked auth forms in scroll area
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet("background: #fff;")
 
         self.stacked_widget = QStackedWidget()
-        self.stacked_widget.setStyleSheet("background: #fff;")
-
-        # Create the three auth views
         self.card_login_widget = self._create_card_login_widget()
         self.email_login_widget = self._create_email_login_widget()
         self.register_widget = self._create_register_widget()
 
-        # Add them to the stack
         self.stacked_widget.addWidget(self.card_login_widget)
         self.stacked_widget.addWidget(self.email_login_widget)
         self.stacked_widget.addWidget(self.register_widget)
-
         self.scroll_area.setWidget(self.stacked_widget)
-        # Add the auth forms (left side)
-        main_layout.addWidget(self.scroll_area, stretch=2)
 
-        # Add logo on the right side
+        content_layout.addWidget(self.scroll_area, stretch=2)
+
+        # Right: Logo
         self.logo_label = QLabel()
-        self.logo_label.setObjectName("logo_label")
         self.logo_label.setAlignment(Qt.AlignCenter)
-        from PyQt5.QtGui import QPixmap
-        import os
-        logo_path = os.path.abspath(os.path.join(os.path.dirname(__file__), 'assets/logo.jpg'))
+
+        logo_path = AssetManager.get_image_path(category = "branding",name = "logo",ext="jpg")
         if os.path.exists(logo_path):
             self._original_logo_pixmap = QPixmap(logo_path)
-            # Set initial scaled pixmap
-            self.logo_label.setPixmap(self._original_logo_pixmap.scaled(400, 400, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self.logo_label.setPixmap(
+                self._original_logo_pixmap.scaled(300, 300, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            )
         else:
             self.logo_label.setText("[Logo]")
-        from PyQt5.QtWidgets import QSizePolicy
-        self.logo_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.logo_label.setStyleSheet("background: #fff;")
-        main_layout.addWidget(self.logo_label, stretch=3)
 
+        self.logo_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        content_layout.addWidget(self.logo_label, stretch=3)
+
+        main_layout.addLayout(content_layout)
+
+        # ===== Overlay Close Button =====
+        self.close_btn = QPushButton("✕", self)
+        self.close_btn.setObjectName("close_btn")
+        self.close_btn.setFixedSize(40, 30)
+        self.close_btn.clicked.connect(self.close_app)
+        self.close_btn.raise_()  # luôn nằm trên cùng
+
+        # Set default screen
         self.set_default_screen()
 
-        # Responsive font size
+        # Responsive font
         self.resizeEvent = self._on_resize
         self._on_resize()
 
+    def close_app(self):
+        """Close the entire app."""
+        import sys
+        sys.exit(0)
+
     def _on_resize(self, event=None):
+        # === responsive font ===
         width = self.width()
-        # Responsive font size: shrink on small screens
         font_size = max(10, min(16, width // 35))
         title_font_size = max(12, min(22, width // 20))
-        # Only update font size, not background
-        self.setStyleSheet(self.styleSheet() + f"\nQLabel#title_label {{ font-size: {title_font_size}px; }}\nQLineEdit, QPushButton {{ font-size: {font_size}px; }}")
-        # Dynamically scale the logo to fit the available space
+        self.setStyleSheet(self.styleSheet() + f"""
+            QLabel#title_label {{ font-size: {title_font_size}px; }}
+            QLineEdit, QPushButton {{ font-size: {font_size}px; }}
+        """)
+
+        # === reposition overlay close button ===
+        margin = 20
+        btn_w, btn_h = self.close_btn.width(), self.close_btn.height()
+        self.close_btn.move(self.width() - btn_w - margin,
+                            self.height() - btn_h - margin)
+
+        # === scale logo ===
         if hasattr(self, 'logo_label') and hasattr(self, '_original_logo_pixmap'):
             w = self.logo_label.width()
             h = self.logo_label.height()

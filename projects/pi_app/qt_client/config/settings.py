@@ -1,13 +1,21 @@
 # config/settings.py
 from pathlib import Path
 from pydantic_settings import BaseSettings
-from typing import Literal
+import os
+from dotenv import load_dotenv
+
 class Settings(BaseSettings):
-    # Application mode: "dev" for mock UART, "prod" for real UART
-    MODE: Literal['dev','prod'] = "dev"
-    API_BASE_URL: str = "http://127.0.0.1:5001"
-    SERIAL_PORT: str = "/dev/ttyACM0"  # Update to your serial port
+    API_BASE_URL: str = os.getenv("API_BASE_URL", "http://100.98.21.19:5000")
+    WEBCAM_PORT: str = "/dev/video0"  # webcam device
+    UWB_PORT: str = "/dev/ttyACM0"  #  UWB device
+    SERIAL_PORT: str = "/dev/ttyUSB0"  # xG26 port
     SERIAL_BAUDRATE: int = 115200
+    CAMERA_TRIGGER_PIN: int = 23  # GPIO pin to trigger camera
+    CAMERA_INTERVAL_MS: int = 1500  # Interval to check GPIO pin
+    PATH_UWB_LOG_FILE: str = "/home/pi/icc-25-nova/projects/pi_app/qt_client/data/uwb_log.txt"  # Path to UWB log file
+    PATH_LOADCELL_LOG_FILE: str = "/home/pi/icc-25-nova/projects/pi_app/qt_client/data/loadcell-log.txt"  # Path to loadcell log file
+    VERIFY_PIN: int = 24  # GPIO pin for verify state
+    TRIGGER_BLE_PIN: int = 25  # GPIO pin that always goes HIGH when the
     ANCHORS: list = [  # Add anchor positions to settings
         (0, 630),
         (5000, 5300),

@@ -63,6 +63,10 @@ class ProductWidget(QFrame):
         layout.addLayout(quantity_layout, 2)
         layout.addWidget(self.price_label, 2, alignment=Qt.AlignCenter)
         layout.addWidget(self.total_label, 2, alignment=Qt.AlignRight)
+        
+        self.quantity_label.setStyleSheet("font-size: 14px;")
+        self.price_label.setStyleSheet("font-size: 14px;")
+        self.total_label.setStyleSheet("font-size: 14px; ")
 
     def update_product_info(self, product_info):
         """Update the widget's display to reflect new product info."""
