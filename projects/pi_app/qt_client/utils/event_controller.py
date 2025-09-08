@@ -44,6 +44,10 @@ class CartOperationWorker(QThread):
                 "quantity": self.quantity
             }
             
+            # Include session_id if available from API client
+            if hasattr(self.api_client, 'current_session_id') and self.api_client.current_session_id:
+                request_data["session_id"] = self.api_client.current_session_id
+            
             # Make API call
             response = self.api_client.post("/api/cart/op", json=request_data,explicit=False)
             response.raise_for_status()

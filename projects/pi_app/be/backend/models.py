@@ -4,6 +4,27 @@ from enum import Enum
 from decimal import Decimal
 from pydantic import BaseModel, Field, model_validator, EmailStr
 from datetime import datetime
+from bson import ObjectId
+
+
+# --- Session Management Models ---
+class SessionInfo(BaseModel):
+    """Model for storing session information in MongoDB."""
+    session_id: str = Field(..., description="MongoDB ObjectId as string")
+    user_identity: str = Field(..., description="User identifier (email or card_id)")
+    user_role: str = Field(..., description="User role")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    last_activity: datetime = Field(default_factory=datetime.utcnow)
+    is_active: bool = Field(default=True)
+    user_agent: Optional[str] = Field(None, description="Client information")
+    ip_address: Optional[str] = Field(None, description="Client IP address")
+
+class SessionCreate(BaseModel):
+    """Model for creating a new session."""
+    user_identity: str
+    user_role: str
+    user_agent: Optional[str] = None
+    ip_address: Optional[str] = None
 
 
 class ProductBase(BaseModel):
@@ -91,6 +112,7 @@ class CheckoutPayload(BaseModel):
     shipping_cost: float = Field(..., ge=0)
     subtotal: float = Field(..., ge=0)
     total_cost: float = Field(..., ge=0)
+    session_id: Optional[str] = Field(None, description="Session identifier for tracking")
 
     @model_validator(mode="after")
     def validate_and_recalculate_totals(self) -> "CheckoutPayload":
@@ -179,14 +201,14 @@ class CartOpRequest(BaseModel):
     barcode: str = Field(..., description="Barcode of the product to add/remove")
     action: str = Field(..., description="Operation to perform: 'add' or 'remove'")
     quantity: int = Field(..., ge=1, description="Quantity to add or remove")
-
+    session_id: Optional[str] = None
 
 class CartOpResponse(BaseModel):
     """Response model for cart operations."""
     success: bool = Field(..., description="Whether the operation was successful")
     message: str = Field(..., description="Status message for the operation")
     cart_total_items: int = Field(..., ge=0, description="Total items in cart after operation")
-
+    session_id: Optional[str] = None
 
 # --- Logging Models ---
 class CartLogEntry(BaseModel):

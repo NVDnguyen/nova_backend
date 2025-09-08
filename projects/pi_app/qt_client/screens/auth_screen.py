@@ -19,7 +19,7 @@ class AuthScreen(QWidget):
     guest_login_attempt = pyqtSignal()
     register_attempt = pyqtSignal(str, str)
 
-    login_success = pyqtSignal(str, str, str)  # identity, role, message
+    login_success = pyqtSignal(str, str, str, str)  # identity, role, session_id, message
     login_failure = pyqtSignal(str)
     logout_success = pyqtSignal()
     api_error = pyqtSignal(str)

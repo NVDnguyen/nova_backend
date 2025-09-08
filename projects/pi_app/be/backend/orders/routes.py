@@ -45,6 +45,10 @@ async def initiate_checkout_and_generate_qr(
     order_id = str(uuid.uuid4())
     print(f"--- [API] Initiating payment for order {order_id} by {user_identity} ---")
     
+    # Ensure session_id is set (either from payload or from user token)
+    if not cart_data.session_id and current_user.session_id:
+        cart_data.session_id = current_user.session_id
+    
     # Create a pending order record in the database
     pending_order = OrderHistoryItem(
         **cart_data.model_dump(),
@@ -200,7 +204,7 @@ async def receive_payment_webhook(
                     total_cost=order_obj.total_cost,
                     timestamp=datetime.utcnow(),
                     payment_status="PAID",
-                    session_id=None  # Add session tracking if available
+                    session_id=getattr(order_obj, 'session_id', None)  # Use session_id from order
                 )
                 await purchase_logs_collection.insert_one(purchase_log_entry.model_dump())
                 print(f"--- [WEBHOOK] Purchase logged for order {order_id} by user {order_obj.user_identity} ---")

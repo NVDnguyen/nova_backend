@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     APP_ENV: Literal["development", "production"] = "development"
 
     # --- Database & Cache ---
-    MONGO_URI: str = "mongodb://mongo:27017/shopping_cart_db"
+    MONGO_URI: str = "mongodb://root:example@mongo:27017/shopping_cart_db?authSource=admin"
     REDIS_URI: str = "redis://redis:6379/0"
 
     # --- Security ---

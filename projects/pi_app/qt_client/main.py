@@ -232,7 +232,7 @@ class ShoppingCartApp(QMainWindow):
         print_progress(9, steps[8])
 
         self.serial_state_changed.connect(self._handle_serial_state_change_gui)
-        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file=settings.PATH_LOADCELL_LOG_FILE)
+        self.serial_thread = LoadMotionReader(port=settings.SERIAL_PORT,log_file=settings.PATH_LOADCELL_LOG_FILE,backend_url=settings.API_BASE_URL)
         self.serial_thread.register_state_callback(self._on_serial_state_change)
         self.serial_thread.start()     
         
@@ -283,10 +283,15 @@ class ShoppingCartApp(QMainWindow):
             self._loading_overlay = None
 
     # --- ApiClient Signal Handlers ---
-    @pyqtSlot(str, str, str)
-    def on_login_success(self, identity, role, message):
+    @pyqtSlot(str, str, str, str)
+    def on_login_success(self, identity, role, session_id, message):
         self.hide_loading_screen()
-        print(f"{message} Identity: {identity}, Role: {role}.\n")
+        print(f"{message} Identity: {identity}, Role: {role}, Session: {session_id}.\n")
+        
+        # Update motion logging service with session_id
+        if hasattr(self, 'serial_thread') and self.serial_thread:
+            self.serial_thread.set_session_id(session_id)
+            
         self.auth_screen.clear_inputs()
         #QTimer.singleShot(100, self.fetch_products_from_api) # Refresh products after login
         self.show_home_screen()
@@ -323,8 +328,14 @@ class ShoppingCartApp(QMainWindow):
     def on_token_refresh_needed(self):
         print("Access token expired. Attempting to refresh...\n")
 
-    def on_tokens_set(self, identity, role):
+    def on_tokens_set(self, identity, role, session_id):
         # Move to home screen when tokens are set
+        print(f"Tokens set for {identity} with session {session_id}")
+        
+        # Update motion logging service with session_id
+        if hasattr(self, 'serial_thread') and self.serial_thread:
+            self.serial_thread.set_session_id(session_id)
+            
         self.show_home_screen()
 
     @contextmanager
@@ -446,6 +457,11 @@ class ShoppingCartApp(QMainWindow):
             "subtotal": subtotal_for_payload,
             "total_cost": total_cost_for_payload,
         }
+        
+        # Add session_id if available
+        if hasattr(self.api_client, 'current_session_id') and self.api_client.current_session_id:
+            payload["session_id"] = self.api_client.current_session_id
+            
         print(f"Sending to backend: {json.dumps(payload, indent=2)}")
         loading_dialog = LoadingDialog("Please wait, processing your order...")
         loading_dialog.show()

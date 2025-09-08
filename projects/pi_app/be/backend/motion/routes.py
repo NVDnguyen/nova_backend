@@ -228,7 +228,7 @@ async def get_motion_stats(
 @router.delete('/logs', status_code=status.HTTP_204_NO_CONTENT)
 async def clear_motion_logs(
     current_user: auth.TokenData = Depends(auth.role_required([Role.ADMIN])),
-    motion_logs_collection: cloollection.Collection = Depends(get_motion_logs_collection),
+    motion_logs_collection: collection.Collection = Depends(get_motion_logs_collection),
     motion_events_collection: collection.Collection = Depends(get_motion_events_collection),
     older_than_hours: int = Query(168, ge=1, description="Delete logs older than this many hours")
 ):
