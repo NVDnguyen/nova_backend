@@ -7,7 +7,20 @@ from collections import deque
 from PyQt5.QtCore import QThread, pyqtSignal
 from utils.serial_controller import SILABSUARTReader
 from utils.motion_logging_service import MotionLoggingService
+from config.settings import settings
 import datetime
+
+# Import mock implementations for development mode
+if settings.MODE == "DEVELOPMENT" or settings.ENABLE_MOCK_MOTION_READER:
+    try:
+        from utils.mock_uart import MockSILABSUARTReader, MockLoadMotionReader
+        MOCK_AVAILABLE = True
+        print("[INFO] Mock UART implementations loaded for development mode")
+    except ImportError:
+        MOCK_AVAILABLE = False
+        print("[WARNING] Mock UART implementations not available")
+else:
+    MOCK_AVAILABLE = False
 
 class LoadMotionReader(QThread):
     """
@@ -32,7 +45,19 @@ class LoadMotionReader(QThread):
         self.queue_size = queue_size
         self.queue = deque(maxlen=queue_size)
         self._running = True
-        self.reader = SILABSUARTReader(serial_port=self.port, baud_rate=self.baudrate)
+        
+        # Check if we should use mock implementation
+        use_mock = (settings.MODE == "DEVELOPMENT" or 
+                   settings.ENABLE_MOCK_MOTION_READER)
+        
+        if use_mock and MOCK_AVAILABLE:
+            print(f"[INFO] Using mock UART reader for development mode (port {port} not available)")
+            self.reader = MockSILABSUARTReader(serial_port=self.port, baud_rate=self.baudrate)
+            self.is_mock = True
+        else:
+            print(f"[INFO] Using real UART reader for port {port}")
+            self.reader = SILABSUARTReader(serial_port=self.port, baud_rate=self.baudrate)
+            self.is_mock = False
 
         # State tracking
         self._state_callback = None
@@ -68,7 +93,10 @@ class LoadMotionReader(QThread):
     def run(self):
         try:
             self.reader.open_serial()
-            print(f"[INFO] Serial port {self.port} opened at {self.baudrate} baud.")
+            if self.is_mock:
+                print(f"[INFO] Mock serial port {self.port} initialized for development mode.")
+            else:
+                print(f"[INFO] Serial port {self.port} opened at {self.baudrate} baud.")
             
             # Start motion logging service
             self.motion_logger.start_service()
@@ -80,6 +108,10 @@ class LoadMotionReader(QThread):
                 try:
                     packet = self.reader.read_uart()
                     if packet:
+                        # Log the packet type for debugging
+                        if self.is_mock:
+                            print(f"[MOCK DATA] {packet}")
+                        
                         # Push to queue
                         self.queue.append(packet)
 
@@ -136,15 +168,26 @@ class LoadMotionReader(QThread):
                     time.sleep(0.01)
 
                 except Exception as e:
-                    self.error.emit(str(e))
+                    error_msg = f"Error reading data: {e}"
+                    if self.is_mock:
+                        print(f"[MOCK ERROR] {error_msg}")
+                    else:
+                        self.error.emit(error_msg)
                     time.sleep(1)
 
         except Exception as e:
-            self.error.emit(f"Serial init error: {e}")
+            error_msg = f"Serial init error: {e}"
+            if self.is_mock:
+                print(f"[MOCK INIT ERROR] {error_msg}")
+            else:
+                self.error.emit(error_msg)
         finally:
             self.reader.close_serial()
             self.motion_logger.stop_service()
-            print("[INFO] Serial port closed.")
+            if self.is_mock:
+                print("[INFO] Mock serial port closed.")
+            else:
+                print("[INFO] Serial port closed.")
     def stop(self):
         self._running = False
         self.motion_logger.stop_service()

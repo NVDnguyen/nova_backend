@@ -16,12 +16,12 @@ class ApiResponse:
         return self._data
 class ApiClient(QObject):
     # Signals for communication with the main application
-    login_success = pyqtSignal(str, str, str) # identity, role, message
+    login_success = pyqtSignal(str, str, str, str) # identity, role, session_id, message
     login_failure = pyqtSignal(str) # error_message
     logout_success = pyqtSignal()
     api_error = pyqtSignal(str) # general API error message
     token_refresh_needed = pyqtSignal() # Signal to trigger refresh
-    tokens_set = pyqtSignal(str, str)  # identity, role
+    tokens_set = pyqtSignal(str, str, str)  # identity, role, session_id
 
     def __init__(self, base_url, parent=None):
         super().__init__(parent)
@@ -30,6 +30,7 @@ class ApiClient(QObject):
         self.refresh_token = None
         self.current_user_identity = None
         self.current_user_role = None
+        self.current_session_id = None
         data_json = [
             {
                 "id": 1,
@@ -100,13 +101,14 @@ class ApiClient(QObject):
         self.refresh_token = refresh_token
         
         if access_token:
-            # Decode access token to get identity and role
+            # Decode access token to get identity, role, and session_id
             # IMPORTANT: On client-side, only decode for claims, do NOT verify signature
             # Signature verification happens on the server.
             decoded_token = jwt.decode(self.access_token, options={"verify_signature": False})
             self.current_user_identity = decoded_token.get("sub")
             self.current_user_role = decoded_token.get("role")
-            self.tokens_set.emit(self.current_user_identity, self.current_user_role)
+            self.current_session_id = decoded_token.get("session_id")
+            self.tokens_set.emit(self.current_user_identity, self.current_user_role, self.current_session_id)
             
             # Start refresh timer (e.g., 1 minute before access token expires)
             # This assumes access tokens expire in 15 minutes (900 seconds)
@@ -115,6 +117,7 @@ class ApiClient(QObject):
         else:
             self.current_user_identity = None
             self.current_user_role = None
+            self.current_session_id = None
             self.token_refresh_timer.stop()
 
     def _request(self, method, endpoint, json_data=None, headers=None, timeout=5, retry_on_refresh=True, explicit=True):
@@ -203,7 +206,7 @@ class ApiClient(QObject):
             response.raise_for_status()
             data = response.json()
             self._set_tokens(data.get("access_token"), data.get("refresh_token"))
-            self.login_success.emit(self.current_user_identity, self.current_user_role, "Login successful.")
+            self.login_success.emit(self.current_user_identity, self.current_user_role, self.current_session_id, "Login successful.")
         except requests.exceptions.RequestException as e:
             self.login_failure.emit(f"Login failed: {e}")
 
@@ -212,7 +215,7 @@ class ApiClient(QObject):
         try:
             response = requests.post(f"{self.base_url}/api/auth/register", json={"email": email, "password": password}, timeout=5)
             response.raise_for_status()
-            self.login_success.emit(None, None, f"Registration successful for {email}. Please log in.") # No tokens on register
+            self.login_success.emit(None, None, None, f"Registration successful for {email}. Please log in.") # No tokens on register
         except requests.exceptions.RequestException as e:
             self.login_failure.emit(f"Registration failed: {e}")
 
@@ -223,7 +226,7 @@ class ApiClient(QObject):
             response.raise_for_status()
             data = response.json()
             self._set_tokens(data.get("access_token"), data.get("refresh_token"))
-            self.login_success.emit(self.current_user_identity, self.current_user_role, "Card login successful.")
+            self.login_success.emit(self.current_user_identity, self.current_user_role, self.current_session_id, "Card login successful.")
         except requests.exceptions.RequestException as e:
             self.login_failure.emit(f"Card login failed: {e}")
 
@@ -235,7 +238,7 @@ class ApiClient(QObject):
             response.raise_for_status()
             data = response.json()
             self._set_tokens(data.get("access_token"), data.get("refresh_token"))
-            self.login_success.emit(self.current_user_identity, self.current_user_role, "Logged in as guest.")
+            self.login_success.emit(self.current_user_identity, self.current_user_role, self.current_session_id, "Logged in as guest.")
         except requests.exceptions.RequestException as e:
             self.login_failure.emit(f"Guest login failed: {e}")
 
@@ -258,5 +261,16 @@ class ApiClient(QObject):
     def logout(self):
         logging.info("Logging out user")
         """Clears tokens and logs out the user."""
+        
+        # Call backend logout endpoint if we have a session
+        if self.current_session_id:
+            try:
+                response = requests.post(f"{self.base_url}/api/auth/logout", 
+                                      headers={"Authorization": f"Bearer {self.access_token}"}, 
+                                      timeout=5)
+                logging.info(f"Backend logout response: {response.status_code}")
+            except requests.exceptions.RequestException as e:
+                logging.warning(f"Failed to logout on backend: {e}")
+        
         self._set_tokens(None, None)
         self.logout_success.emit()

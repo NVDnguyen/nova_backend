@@ -3,7 +3,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings
 import os
 from dotenv import load_dotenv
-
+from typing import Literal
 class Settings(BaseSettings):
     API_BASE_URL: str = os.getenv("API_BASE_URL", "http://100.98.21.19:5000")
     WEBCAM_PORT: str = "/dev/video0"  # webcam device
@@ -21,7 +21,12 @@ class Settings(BaseSettings):
         (5100, 0),
         (0, 5392)
     ]
-
+    MODE:Literal["DEVELOPMENT","PRODUCTION"]="PRODUCTION"
+    
+    # Development mode settings
+    ENABLE_MOCK_MOTION_READER: bool = False  # Set to True to use mock motion reader
+    MOCK_SERIAL_SIMULATION: bool = False     # Set to True to simulate serial data
+    
     class Config:
         env_file = Path(__file__).parent.parent / ".env"
 

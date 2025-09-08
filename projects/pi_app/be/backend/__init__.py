@@ -53,6 +53,7 @@ from .me.routes import router as me_router
 from .map.routes import router as map_router
 from .logs.routes import router as logs_router
 from .motion.routes import router as motion_router
+from .sessions.routes import router as sessions_router
 
 app.include_router(products_router)
 app.include_router(users_router)
@@ -62,3 +63,4 @@ app.include_router(me_router)
 app.include_router(map_router)
 app.include_router(logs_router)
 app.include_router(motion_router)
+app.include_router(sessions_router)

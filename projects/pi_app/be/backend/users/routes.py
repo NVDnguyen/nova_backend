@@ -1,5 +1,5 @@
 # backend/users/routes.py
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from pymongo import collection
 import uuid
@@ -40,8 +40,9 @@ def register_user(
     return {"message": f"User {user_data.email} created successfully"}
 
 @router.post('/login')
-def login_user(
+async def login_user(
     form_data: OAuth2PasswordRequestForm = Depends(),
+    request: Request = None,
     users_collection: collection.Collection = Depends(get_users_collection),
 ):
     """Logs in a user and returns JWT access and refresh tokens."""
@@ -49,10 +50,26 @@ def login_user(
     
     if user_doc and pwd_context.verify(form_data.password, user_doc["hashed_password"]):
         user_role = user_doc.get("role", Role.SHOP_CLIENT) # Default to SHOP_CLIENT if role not found
+        
+        # Extract client information
+        user_agent = request.headers.get("user-agent") if request else None
+        ip_address = request.client.host if request and hasattr(request, 'client') else None
+        
         token_data = {"sub": form_data.username, "role": user_role.value}
-        access_token = auth.create_access_token(data=token_data)
+        access_token, session_id = await auth.create_access_token(
+            data=token_data,
+            user_identity=form_data.username,
+            user_role=user_role.value,
+            user_agent=user_agent,
+            ip_address=ip_address
+        )
         refresh_token = auth.create_refresh_token(data={"sub": form_data.username})
-        return {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"}
+        return {
+            "access_token": access_token, 
+            "refresh_token": refresh_token, 
+            "token_type": "bearer",
+            "session_id": session_id
+        }
         
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -61,7 +78,10 @@ def login_user(
     )
 
 @router.post('/card_login')
-def card_login(card_login_data: CardLogin):
+async def card_login(
+    card_login_data: CardLogin,
+    request: Request = None
+):
     """
     Logs in a user with a card ID and returns a JWT access token with limited permissions.
     """
@@ -77,14 +97,29 @@ def card_login(card_login_data: CardLogin):
             detail="Invalid card ID"
         )
 
+    # Extract client information
+    user_agent = request.headers.get("user-agent") if request else None
+    ip_address = request.client.host if request and hasattr(request, 'client') else None
+
     # Create a JWT with the card_id as identity and a custom 'role' claim
     token_data = {"sub": card_id, "role": Role.SHOP_CLIENT.value}
-    access_token = auth.create_access_token(data=token_data)
+    access_token, session_id = await auth.create_access_token(
+        data=token_data,
+        user_identity=card_id,
+        user_role=Role.SHOP_CLIENT.value,
+        user_agent=user_agent,
+        ip_address=ip_address
+    )
     refresh_token = auth.create_refresh_token(data={"sub": card_id})
-    return {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"}
+    return {
+        "access_token": access_token, 
+        "refresh_token": refresh_token, 
+        "token_type": "bearer",
+        "session_id": session_id
+    }
 
 @router.post('/refresh')
-def refresh_access_token(
+async def refresh_access_token(
     current_user: auth.TokenData = Depends(auth.get_current_user),
     users_collection: collection.Collection = Depends(get_users_collection),
 ):
@@ -99,12 +134,23 @@ def refresh_access_token(
     if user_doc:
         user_role = user_doc.get("role", Role.SHOP_CLIENT)
 
+    # Keep the same session_id and refresh its activity
     token_data = {"sub": current_user.identity, "role": user_role.value}
-    new_access_token = auth.create_access_token(data=token_data)
-    return {"access_token": new_access_token, "token_type": "bearer"}
+    new_access_token, session_id = await auth.create_access_token(
+        data=token_data,
+        user_identity=current_user.identity,
+        user_role=user_role.value,
+        session_id=current_user.session_id  # Reuse existing session
+    )
+    return {
+        "access_token": new_access_token, 
+        "token_type": "bearer",
+        "session_id": session_id
+    }
 
 @router.post('/guest_login')
-def guest_login(
+async def guest_login(
+    request: Request = None,
     users_collection: collection.Collection = Depends(get_users_collection),
 ):
     """
@@ -123,7 +169,40 @@ def guest_login(
     )
     users_collection.insert_one(new_guest_user.model_dump())
 
+    # Extract client information
+    user_agent = request.headers.get("user-agent") if request else None
+    ip_address = request.client.host if request and hasattr(request, 'client') else None
+
     token_data = {"sub": guest_email, "role": Role.SHOP_CLIENT.value}
-    access_token = auth.create_access_token(data=token_data)
+    access_token, session_id = await auth.create_access_token(
+        data=token_data,
+        user_identity=guest_email,
+        user_role=Role.SHOP_CLIENT.value,
+        user_agent=user_agent,
+        ip_address=ip_address
+    )
     refresh_token = auth.create_refresh_token(data={"sub": guest_email})
-    return {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"}
+    return {
+        "access_token": access_token, 
+        "refresh_token": refresh_token, 
+        "token_type": "bearer",
+        "session_id": session_id
+    }
+
+@router.post('/logout')
+async def logout_user(
+    current_user: auth.TokenData = Depends(auth.get_current_user),
+):
+    """
+    Log out the current user by deactivating their session.
+    """
+    from ..services.session_service import SessionService
+    
+    if current_user.session_id:
+        deactivated = await SessionService.deactivate_session(current_user.session_id)
+        if deactivated:
+            return {"message": "Successfully logged out"}
+        else:
+            return {"message": "Session already inactive"}
+    
+    return {"message": "No active session found"}

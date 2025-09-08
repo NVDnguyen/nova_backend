@@ -5,12 +5,51 @@ from typing import List
 from datetime import datetime
 from ..models import Product, CartOpRequest, CartOpResponse, CartLogEntry
 from ..auth import get_current_user, TokenData
-from backend.database import get_carts_collection, get_products_collection, get_cart_logs_collection
+from ..database import get_carts_collection, get_products_collection, get_cart_logs_collection
 
 router = APIRouter(
     prefix="/api/cart",
     tags=["Cart"]
 )
+
+
+@router.get("/op", response_model=List[Product])
+async def get_cart(
+    user: TokenData = Depends(get_current_user)
+):
+    """
+    Get current cart contents for the authenticated user.
+    Returns a list of products with quantities.
+    """
+    try:
+        # Get MongoDB collections
+        carts_collection = get_carts_collection()
+        
+        # Get current cart
+        user_cart = await carts_collection.find_one({"user_identity": user.identity})
+        if not user_cart:
+            return []
+        
+        # Convert cart items to Product format
+        cart_products = []
+        for item in user_cart.get("items", []):
+            product = Product(
+                id=item.get("id", 0),  # May need to be handled differently
+                name=item.get("name", ""),
+                subtitle=item.get("subtitle", ""),
+                price=item.get("price", 0),
+                currency=item.get("currency", "VND"),
+                quantity=item.get("quantity", 0),
+                unit=item.get("unit", "each"),
+                product_img_url=item.get("product_img_url"),
+                barcode=item.get("barcode", "")
+            )
+            cart_products.append(product)
+        
+        return cart_products
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get cart: {str(e)}")
 
 
 @router.post("/op", response_model=CartOpResponse)
@@ -121,7 +160,7 @@ async def cart_operation(
                 product_price=product.get("price", 0),
                 quantity=request.quantity,
                 timestamp=datetime.utcnow(),
-                session_id=getattr(user, 'session_id', None)
+                session_id=user.session_id or request.session_id
             )
             await cart_logs_collection.insert_one(cart_log_entry.model_dump())
         except Exception as log_error:
@@ -131,7 +170,8 @@ async def cart_operation(
         return CartOpResponse(
             success=True,
             message=f"Cart updated: {request.action} {request.quantity}x {product.get('name')}",
-            cart_total_items=total_items
+            cart_total_items=total_items,
+            session_id=user.session_id
         )
         
     except Exception as e:

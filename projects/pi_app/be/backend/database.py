@@ -4,9 +4,11 @@ from .config import settings
 import random
 import os
 import json
+import logging
 # --- Database Connection ---
 # This setup creates a single client that can be shared across the application.
 # PyMongo's client is thread-safe and includes connection pooling.
+
 client = MongoClient(settings.MONGO_URI)
 db = client["shopping_cart_db"]
 
@@ -37,11 +39,17 @@ def get_motion_logs_collection() -> collection.Collection:
 
 def get_motion_events_collection() -> collection.Collection:
     return db["motion_events"]
+
+def get_sessions_collection() -> collection.Collection:
+    return db["sessions"]
 # --- Database Helpers ---
 def ensure_indexes():
     """Creates unique indexes for collections if they don't exist."""
     get_products_collection().create_index([("id", ASCENDING)], unique=True)
     get_users_collection().create_index([("email", ASCENDING)], unique=True)
+    get_sessions_collection().create_index([("session_id", ASCENDING)], unique=True)
+    get_sessions_collection().create_index([("user_identity", ASCENDING)])
+    get_sessions_collection().create_index([("created_at", ASCENDING)], expireAfterSeconds=86400*7)  # Sessions expire after 7 days
     print("Database indexes ensured.")
 
 PRODUCT_NAMES = [

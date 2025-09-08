@@ -6,13 +6,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    restart: always
     container_name: shopping-cart-backend
     # FastAPI server
     command: uvicorn backend.app:app --host 0.0.0.0 --port 5000 --reload
     # Mount code vào container để phát triển hot-reload
     volumes:
       - ./backend:/app/backend
-      - .env:/app/backend/.env
+      - ./.env:/app/backend/.env
     # Expose port
     ports:
       - "5001:5000"
@@ -20,8 +21,6 @@ services:
     depends_on:
       - mongo
       - redis
-    networks:
-      - app-network
 
   # --------- Celery Worker ---------
   worker:
@@ -33,12 +32,10 @@ services:
     command: celery -A backend.celery_app worker --loglevel=info
     volumes:
       - ./backend:/app/backend
-      - .env:/app/backend/.env
+      - ./.env:/app/backend/.env
     depends_on:
       - mongo
       - redis
-    networks:
-      - app-network
 
   # --------- MongoDB ---------
   mongo:
@@ -48,9 +45,20 @@ services:
     #   - "27017:27017"
     volumes:
       - mongo-data:/data/db
-    networks:
-      - app-network
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
 
+  mongo-express:
+    image: mongo-express
+    restart: always
+    ports:
+      - 8081:8081
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://root:example@mongo:27017/
+      ME_CONFIG_BASICAUTH: false
+      ME_CONFIG_BASICAUTH_USERNAME: mongoexpress
+      ME_CONFIG_BASICAUTH_PASSWORD: mongoexpress
   # --------- Redis Cache ---------
   redis:
     image: redis:latest
@@ -59,12 +67,6 @@ services:
     #   - "6379:6379"
     volumes:
       - redis-data:/data
-    networks:
-      - app-network
-
-networks:
-  app-network:
-    driver: bridge
 
 volumes:
   mongo-data:
