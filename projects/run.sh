@@ -33,7 +33,7 @@ v4l2-ctl -d /dev/video0 -c focus_absolute=200
 
 # Start Nova Manager
 echo "Starting Nova Manager..."
-"$PYTHON_VENV" "$NOVA_MANAGER" $PLATFORM_ARG
+"$PYTHON_VENV" "$NOVA_MANAGER" simulate $PLATFORM_ARG
 
 NOVA_EXIT_CODE=$?
 echo "Nova Manager exited with code: $NOVA_EXIT_CODE"
