@@ -48,3 +48,6 @@ class AssetManager:
     @staticmethod
     def get_media_path(category: str, name: str, ext="mp4") -> str:
         return AssetManager._build_path("media", category, f"{name}.{ext}")
+
+
+print(AssetManager.get_image_path(category = "branding",name = "logo",ext="jpg"))

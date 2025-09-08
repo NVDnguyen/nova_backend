@@ -199,15 +199,13 @@ class CameraScanScreen(QWidget):
             subprocess.run(
                 ["v4l2-ctl", "-d", "/dev/video0", "-c", "focus_automatic_continuous=0"],
                 check=True
-            )
-            
+            )            
             # Set manual focus to 200
             subprocess.run(
                 ["v4l2-ctl", "-d", "/dev/video0", "-c", "focus_absolute=200"],
                 check=True
-            )
-            
-            # print("✅ Camera focus set successfully.")
+            )           
+    
             
         except subprocess.CalledProcessError as e:
             print(f"❌ Command failed: {e}") 

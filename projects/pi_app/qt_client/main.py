@@ -92,7 +92,6 @@ from screens.map_screen import MapScreen
 from screens.camera_scan_screen import CameraScanScreen
 from widgets.product_widget import ProductWidget
 from widgets.toast_widget import show_info_toast, show_success_toast, show_warning_toast, show_error_toast
-from screens.splash_screen import splash_screen_init
 from utils.event_controller import EventController
 from PyQt5.QtCore import pyqtSignal
 from utils.product import Product
@@ -852,7 +851,7 @@ if __name__ == "__main__":
      # Set up signal handling to allow Ctrl+C to terminate the app
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     app = MyApplication(sys.argv)
-    app.setStyleSheet(STYLESHEET) 
+    app.setStyleSheet(STYLESHEET['global']) 
     # splash_screen
     splash_pix = QPixmap(400, 300)   
     splash_pix.fill(Qt.transparent) 

@@ -7,7 +7,8 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import pyqtSignal, Qt
 from PyQt5.QtGui import QPixmap
 import os
-
+from utils.asset_manager import AssetManager
+from config.stylesheet import STYLESHEET
 class AuthScreen(QWidget):
     """
     A QWidget that provides a stacked layout for handling different
@@ -29,28 +30,7 @@ class AuthScreen(QWidget):
         self.init_ui()
 
     def init_ui(self):
-        self.setStyleSheet("""
-            QWidget, QFrame, QScrollArea, QStackedWidget, QLabel, QLineEdit, QPushButton {
-                background: #fff;
-                font-family: Segoe UI, sans-serif;
-            }
-            QPushButton {
-                padding: 8px 16px;
-                border-radius: 6px;
-                border: 1px solid #aaa;
-            }
-           QPushButton#close_btn {
-                background-color: rgba(128, 128, 128, 150);
-                color: white;
-                border: none;
-                border-radius: 40px;
-                font-weight: bold;
-                font-size: 24px;
-            }
-            QPushButton#close_btn:hover {
-                background-color: rgba(80, 80, 80, 200);
-            }
-        """)
+        self.setStyleSheet(STYLESHEET['auth'])
 
         # ===== Main layout =====
         main_layout = QVBoxLayout(self)
@@ -81,7 +61,7 @@ class AuthScreen(QWidget):
         self.logo_label = QLabel()
         self.logo_label.setAlignment(Qt.AlignCenter)
 
-        logo_path = os.path.abspath(os.path.join(os.path.dirname(__file__), 'assets/logo.jpg'))
+        logo_path = AssetManager.get_image_path(category = "branding",name = "logo",ext="jpg")
         if os.path.exists(logo_path):
             self._original_logo_pixmap = QPixmap(logo_path)
             self.logo_label.setPixmap(

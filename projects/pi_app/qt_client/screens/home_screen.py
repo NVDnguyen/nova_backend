@@ -29,8 +29,8 @@ class HomeScreen(QWidget):
         # --- Image ---
         image_label = QLabel()
         image_label.setAlignment(Qt.AlignCenter)
-        import os
-        welcome_path = os.path.abspath(os.path.join(os.path.dirname(__file__), 'assets/welcome.png'))
+        from utils.asset_manager import AssetManager
+        welcome_path = AssetManager.get_image_path(category = "branding",name = "welcome")
         pixmap = QPixmap(welcome_path) 
         image_label.setPixmap(pixmap.scaledToWidth(420, Qt.SmoothTransformation))
         layout.addWidget(image_label)
