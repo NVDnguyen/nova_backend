@@ -212,3 +212,32 @@ class PurchaseLogEntry(BaseModel):
     timestamp: datetime
     payment_status: str
     session_id: Optional[str] = None
+
+
+# --- Motion Sensor Models ---
+class MotionState(str, Enum):
+    IDLE = "idle"        # state: 0
+    ADDING = "adding"    # state: 1
+    REMOVING = "removing" # state: 2
+
+
+class MotionLogEntry(BaseModel):
+    """Model for logging motion sensor data from smart cart."""
+    state: int = Field(..., ge=0, le=2, description="Motion state: 0=idle, 1=adding, 2=removing")
+    weight: float = Field(..., description="Current weight reading in grams")
+    last_stable_weight: Optional[float] = Field(None, description="Previous stable weight in grams")
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    session_id: Optional[str] = Field(None, description="Cart session identifier")
+    cart_id: Optional[str] = Field(None, description="Physical cart identifier")
+
+
+class MotionEventLogEntry(BaseModel):
+    """Model for logging processed motion events (add/remove operations)."""
+    event_type: str = Field(..., description="Event type: 'add' or 'remove'")
+    weight_before: float = Field(..., description="Weight before the operation in grams")
+    weight_after: float = Field(..., description="Weight after the operation in grams")
+    weight_difference: float = Field(..., description="Weight change in grams")
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    session_id: Optional[str] = Field(None, description="Cart session identifier")
+    cart_id: Optional[str] = Field(None, description="Physical cart identifier")
+    processed_by: Optional[str] = Field(None, description="System/user that processed this event")

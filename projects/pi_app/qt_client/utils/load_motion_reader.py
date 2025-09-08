@@ -6,6 +6,7 @@ import json
 from collections import deque
 from PyQt5.QtCore import QThread, pyqtSignal
 from utils.serial_controller import SILABSUARTReader
+from utils.motion_logging_service import MotionLoggingService
 import datetime
 
 class LoadMotionReader(QThread):
@@ -21,7 +22,8 @@ class LoadMotionReader(QThread):
     error = pyqtSignal(str)
 
     def __init__(self, port='/dev/ttyUSB0', baudrate=115200, log_file='cart_sensor.log',
-                 max_log_size=100*1024, queue_size=10, parent=None):
+                 max_log_size=100*1024, queue_size=10, backend_url="http://localhost:5000",
+                 cart_id=None, session_id=None, parent=None):
         super().__init__(parent)
         self.port = port
         self.baudrate = baudrate
@@ -35,17 +37,41 @@ class LoadMotionReader(QThread):
         # State tracking
         self._state_callback = None
         self.last_stable_weight = 0.0
+        
+        # Motion logging service
+        self.motion_logger = MotionLoggingService(
+            backend_url=backend_url,
+            cart_id=cart_id,
+            session_id=session_id
+        )
+        self.motion_logger.log_sent.connect(self._on_log_sent)
 
     def register_state_callback(self, callback):
         """
         callback: function(state: int)
         """
         self._state_callback = callback
+    
+    def set_session_id(self, session_id: str):
+        """Update the session ID for motion logging."""
+        self.motion_logger.set_session_id(session_id)
+    
+    def set_cart_id(self, cart_id: str):
+        """Update the cart ID for motion logging."""
+        self.motion_logger.set_cart_id(cart_id)
+    
+    def _on_log_sent(self, success: bool, message: str):
+        """Handle motion logging service responses."""
+        if not success:
+            print(f"[WARNING] Motion logging failed: {message}")
 
     def run(self):
         try:
             self.reader.open_serial()
             print(f"[INFO] Serial port {self.port} opened at {self.baudrate} baud.")
+            
+            # Start motion logging service
+            self.motion_logger.start_service()
 
             pending_state = None
             temp_last_weight = None
@@ -63,7 +89,14 @@ class LoadMotionReader(QThread):
                         state = packet.get("state")
                         weight = packet.get("weight", 0.0)
 
-                        # Logging
+                        # Log motion data to backend
+                        self.motion_logger.log_motion_data(
+                            state=state,
+                            weight=weight,
+                            last_stable_weight=self.last_stable_weight
+                        )
+
+                        # Logging to file (existing functionality)
                         if self.log_file:
                             log_packet = dict(packet)
                             log_packet['last_stable_weight'] = self.last_stable_weight
@@ -78,6 +111,15 @@ class LoadMotionReader(QThread):
 
                         elif state == 0 and pending_state:
                             current_stable_weight = weight
+                            
+                            # Log motion event to backend
+                            event_type = "add" if pending_state == 1 else "remove"
+                            self.motion_logger.log_motion_event(
+                                event_type=event_type,
+                                weight_before=temp_last_weight,
+                                weight_after=current_stable_weight
+                            )
+                            
                             if self._state_callback:
                                 self._state_callback(
                                     pending_state,
@@ -101,9 +143,11 @@ class LoadMotionReader(QThread):
             self.error.emit(f"Serial init error: {e}")
         finally:
             self.reader.close_serial()
+            self.motion_logger.stop_service()
             print("[INFO] Serial port closed.")
     def stop(self):
         self._running = False
+        self.motion_logger.stop_service()
         self.wait(1000)
 
     def _log_to_file(self, data):

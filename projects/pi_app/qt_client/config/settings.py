@@ -12,7 +12,6 @@ class Settings(BaseSettings):
     SERIAL_BAUDRATE: int = 115200
     CAMERA_TRIGGER_PIN: int = 23  # GPIO pin to trigger camera
     CAMERA_INTERVAL_MS: int = 1500  # Interval to check GPIO pin
-    PATH_UWB_LOG_FILE: str = "/home/pi/icc-25-nova/projects/pi_app/qt_client/data/uwb_log.txt"  # Path to UWB log file
     PATH_LOADCELL_LOG_FILE: str = "/home/pi/icc-25-nova/projects/pi_app/qt_client/data/loadcell-log.txt"  # Path to loadcell log file
     VERIFY_PIN: int = 24  # GPIO pin for verify state
     TRIGGER_BLE_PIN: int = 25  # GPIO pin that always goes HIGH when the

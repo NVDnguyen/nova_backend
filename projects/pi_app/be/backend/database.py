@@ -31,6 +31,12 @@ def get_cart_logs_collection() -> collection.Collection:
 
 def get_purchase_logs_collection() -> collection.Collection:
     return db["purchase_logs"]
+
+def get_motion_logs_collection() -> collection.Collection:
+    return db["motion_logs"]
+
+def get_motion_events_collection() -> collection.Collection:
+    return db["motion_events"]
 # --- Database Helpers ---
 def ensure_indexes():
     """Creates unique indexes for collections if they don't exist."""
