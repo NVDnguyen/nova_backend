@@ -11,11 +11,11 @@ def read_serial(port='/dev/ttyUSB0', baudrate=115200):
 
     try:
         while True:
-            # Đọc từng byte
+    
             if ser.in_waiting:
                 data = ser.read(ser.in_waiting)
-                print(f"[DATA] {data.hex()}")  # in ra dạng hex
-            time.sleep(0.01)  # tránh chiếm CPU quá nhiều
+                print(f"[DATA] {data.hex()}")  
+            time.sleep(0.01)  
     except KeyboardInterrupt:
         print("\n[INFO] Stopped by user.")
     finally:

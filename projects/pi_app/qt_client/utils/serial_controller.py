@@ -218,7 +218,7 @@ def main():
             packet = uart.read_uart()
             if packet:
                 print(f"[DATA] {packet}")
-            time.sleep(0.01)  # giảm tải CPU
+            time.sleep(0.01)  
     except KeyboardInterrupt:
         print("\n[INFO] Stopped by user.")
     except Exception as e:
