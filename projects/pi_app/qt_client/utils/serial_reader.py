@@ -8,6 +8,18 @@ from queue import Queue
 from threading import Thread, Event
 import re
 import numpy as np
+
+# Check for development mode
+try:
+    from config.settings import settings
+    if settings.MODE == "DEVELOPMENT" or settings.ENABLE_MOCK_MOTION_READER:
+        from utils.mock_uart import MockUWBSerialReader
+        MOCK_AVAILABLE = True
+    else:
+        MOCK_AVAILABLE = False
+except ImportError:
+    MOCK_AVAILABLE = False
+
 ANCHORS = [
     (1040, 150),
     (5881, 150),
@@ -18,9 +30,10 @@ ANCHORS = [
 MAX_RANGE = 8000  
 
 class UWBSerialReader:
-    def __init__(self, port='/dev/ttyACM0', baudrate=115200):
+    def __init__(self, port='/dev/ttyACM0', baudrate=115200, location_logger=None):
         self.port = port
         self.baudrate = baudrate
+        self.location_logger = location_logger  # MotionLoggingService instance
         self.serial_controller = None
         self.data_queue = Queue()
         self.position_history = []
@@ -28,6 +41,8 @@ class UWBSerialReader:
         self.serial_pattern = re.compile(r'0x[\da-f]{4}:\s*=(\d+)')
         self.reader_thread = None
         self.stop_event = Event()
+        self.last_logged_time = 0  # For throttling location logs
+        self.log_interval = 1.0  # Log location every 1 second
 
     def start_reading(self):
         try:
@@ -112,4 +127,40 @@ class UWBSerialReader:
         if len(self.position_history) > 50:
             self.position_history.pop(0)
         
-        return np.median(np.array(self.position_history), axis=0)
+        filtered_pos = np.median(np.array(self.position_history), axis=0)
+        
+        # Log location data if logger is available and enough time has passed
+        current_time = time.time()
+        if (self.location_logger and 
+            current_time - self.last_logged_time >= self.log_interval):
+            self.location_logger.log_uwb_location(
+                x=float(filtered_pos[0]),
+                y=float(filtered_pos[1]),
+                raw_distances=dist[:4],
+                filtered=True,
+                tracking_mode=self.is_reading
+            )
+            self.last_logged_time = current_time
+        
+        return filtered_pos
+    
+    def set_location_logger(self, logger):
+        """Set the location logger for this UWB reader."""
+        self.location_logger = logger
+
+
+def create_uwb_reader(port='/dev/ttyACM0', baudrate=115200, location_logger=None):
+    """Factory function to create appropriate UWB reader based on mode."""
+    try:
+        from config.settings import settings
+        if settings.MODE == "DEVELOPMENT" or settings.ENABLE_MOCK_MOTION_READER:
+            if MOCK_AVAILABLE:
+                print("[INFO] Using MockUWBSerialReader for development mode")
+                return MockUWBSerialReader(port, baudrate, location_logger)
+            else:
+                print("[WARNING] Mock not available, falling back to real UWB reader")
+    except ImportError:
+        print("[INFO] Settings not available, using real UWB reader")
+    
+    print("[INFO] Using real UWBSerialReader")
+    return UWBSerialReader(port, baudrate, location_logger)

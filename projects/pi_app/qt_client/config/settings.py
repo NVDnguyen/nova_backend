@@ -21,11 +21,11 @@ class Settings(BaseSettings):
         (5100, 0),
         (0, 5392)
     ]
-    MODE:Literal["DEVELOPMENT","PRODUCTION"]="PRODUCTION"
+    MODE:Literal["DEVELOPMENT","PRODUCTION"]="DEVELOPMENT"
     
     # Development mode settings
-    ENABLE_MOCK_MOTION_READER: bool = False  # Set to True to use mock motion reader
-    MOCK_SERIAL_SIMULATION: bool = False     # Set to True to simulate serial data
+    ENABLE_MOCK_MOTION_READER: bool = True   # Set to True to use mock motion reader
+    MOCK_SERIAL_SIMULATION: bool = True      # Set to True to simulate serial data
     
     class Config:
         env_file = Path(__file__).parent.parent / ".env"

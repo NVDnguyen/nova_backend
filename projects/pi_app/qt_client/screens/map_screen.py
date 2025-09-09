@@ -14,7 +14,8 @@ from PyQt5.QtGui import QColor
 from PIL import Image
 import pyqtgraph as pg
 import io
-from utils.serial_reader import UWBSerialReader
+from utils.serial_reader import create_uwb_reader
+from utils.motion_logging_service import MotionLoggingService
 import time
 import aiohttp
 import requests
@@ -50,6 +51,14 @@ class MapScreen(QWidget):
         super().__init__()
         self.api_base_url = api_base_url
         self.return_home_callback = return_home_callback
+        
+        # Initialize location logging service
+        self.motion_logger = MotionLoggingService(
+            backend_url=api_base_url,
+            cart_id="default_cart",  # You may want to make this configurable
+            session_id=None  # This should be set when session is available
+        )
+        self.motion_logger.start_service()
         
         # Tracking attributes
         self.uwb_reader = None
@@ -266,7 +275,11 @@ class MapScreen(QWidget):
 
     def start_tracking(self):
         if self.uwb_reader is None:
-            self.uwb_reader = UWBSerialReader(port='/dev/ttyACM0', baudrate=115200)
+            self.uwb_reader = create_uwb_reader(
+                port='/dev/ttyACM0', 
+                baudrate=115200,
+                location_logger=self.motion_logger
+            )
 
         if not self.uwb_reader.start_reading():
             QMessageBox.warning(self, "Connection Error", "Could not connect to UWB device.")
@@ -497,7 +510,22 @@ class MapScreen(QWidget):
 
     def set_api_base_url(self, api_base_url):
         self.api_base_url = api_base_url
+        # Update the motion logger's backend URL
+        if self.motion_logger:
+            self.motion_logger.backend_url = api_base_url.rstrip('/')
+    
+    def set_session_id(self, session_id):
+        """Set the session ID for location logging."""
+        if self.motion_logger:
+            self.motion_logger.set_session_id(session_id)
+    
+    def set_cart_id(self, cart_id):
+        """Set the cart ID for location logging."""
+        if self.motion_logger:
+            self.motion_logger.set_cart_id(cart_id)
 
     def closeEvent(self, event):
         self.stop_tracking()
+        if self.motion_logger:
+            self.motion_logger.stop_service()
         super().closeEvent(event)

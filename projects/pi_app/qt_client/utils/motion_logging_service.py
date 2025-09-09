@@ -11,7 +11,7 @@ import time
 
 class MotionLoggingService(QObject):
     """
-    Service to handle logging motion data to the FastAPI backend.
+    Service to handle logging motion data and UWB location data to the FastAPI backend.
     Runs in a separate thread to avoid blocking the UI.
     """
     
@@ -29,6 +29,7 @@ class MotionLoggingService(QObject):
         # Queue for batching logs
         self.log_queue = queue.Queue()
         self.event_queue = queue.Queue()
+        self.location_queue = queue.Queue()  # New queue for UWB locations
         
         # Threading
         self.running = True
@@ -116,6 +117,39 @@ class MotionLoggingService(QObject):
             except queue.Empty:
                 pass
     
+    def log_uwb_location(self, x: float, y: float, raw_distances: Optional[list] = None, 
+                        filtered: bool = True, tracking_mode: bool = True):
+        """
+        Queue UWB location data for logging.
+        
+        Args:
+            x: X coordinate position
+            y: Y coordinate position
+            raw_distances: Raw distance measurements to anchors
+            filtered: Whether position was filtered/smoothed
+            tracking_mode: Whether tracking mode was active
+        """
+        location_data = {
+            "x": x,
+            "y": y,
+            "timestamp": datetime.utcnow().isoformat(),
+            "cart_id": self.cart_id,
+            "session_id": self.session_id,
+            "raw_distances": raw_distances,
+            "filtered": filtered,
+            "tracking_mode": tracking_mode
+        }
+        
+        try:
+            self.location_queue.put_nowait(location_data)
+        except queue.Full:
+            print("[WARNING] UWB location queue is full, dropping oldest entry")
+            try:
+                self.location_queue.get_nowait()  # Remove oldest
+                self.location_queue.put_nowait(location_data)  # Add new
+            except queue.Empty:
+                pass
+    
     def _worker_loop(self):
         """Background worker that sends queued logs to the backend."""
         while self.running:
@@ -150,6 +184,17 @@ class MotionLoggingService(QObject):
         
         if motion_events:
             self._send_motion_events(motion_events)
+        
+        # Flush UWB location logs
+        location_logs = []
+        while not self.location_queue.empty() and len(location_logs) < self.batch_size:
+            try:
+                location_logs.append(self.location_queue.get_nowait())
+            except queue.Empty:
+                break
+        
+        if location_logs:
+            self._send_location_logs(location_logs)
     
     def _send_motion_logs(self, logs):
         """Send motion logs to the backend."""
@@ -196,6 +241,30 @@ class MotionLoggingService(QObject):
                 # Re-queue the event for retry
                 try:
                     self.event_queue.put_nowait(event_data)
+                except queue.Full:
+                    pass  # Drop if queue is full
+    
+    def _send_location_logs(self, location_logs):
+        """Send UWB location logs to the backend."""
+        for location_data in location_logs:
+            try:
+                response = requests.post(
+                    f"{self.backend_url}/api/motion/uwb-location",
+                    json=location_data,
+                    timeout=10
+                )
+                if response.status_code == 201:
+                    # Successful log
+                    continue
+                else:
+                    print(f"[WARNING] Failed to send UWB location: {response.status_code} - {response.text}")
+                    self.log_sent.emit(False, f"HTTP {response.status_code}")
+            except requests.RequestException as e:
+                print(f"[ERROR] Network error sending UWB location: {e}")
+                self.log_sent.emit(False, str(e))
+                # Re-queue the location for retry
+                try:
+                    self.location_queue.put_nowait(location_data)
                 except queue.Full:
                     pass  # Drop if queue is full
     
