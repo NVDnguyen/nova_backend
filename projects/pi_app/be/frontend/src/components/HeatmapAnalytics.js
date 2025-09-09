@@ -1,6 +1,6 @@
 // src/components/HeatmapAnalytics.js
 import React, { useState, useEffect, useRef } from 'react';
-import { Container, Row, Col, Card, Form, Button, Alert, Spinner } from 'react-bootstrap';
+import { Container, Row, Col, Card, Form, Button, Alert, Spinner, Toast, ToastContainer } from 'react-bootstrap';
 import axios from 'axios';
 
 const HeatmapAnalytics = () => {
@@ -11,6 +11,9 @@ const HeatmapAnalytics = () => {
   const [error, setError] = useState('');
   const [lastUpdate, setLastUpdate] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [sessionIds, setSessionIds] = useState([]);
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
   const [filters, setFilters] = useState({
     session_id: '',
     limit: 100,
@@ -105,6 +108,27 @@ const HeatmapAnalytics = () => {
 
       setUwbData(response.data);
       setLastUpdate(new Date());
+      
+      // Extract unique session IDs from the response
+      const uniqueSessionIds = [...new Set(response.data
+        .map(point => point.session_id)
+        .filter(id => id && id.trim() !== '')
+      )].sort();
+      setSessionIds(uniqueSessionIds);
+      
+      // Show success toast
+      const sessionInfo = filters.session_id 
+        ? ` for session: ${filters.session_id}` 
+        : uniqueSessionIds.length > 0 
+          ? ` (${uniqueSessionIds.length} sessions detected)` 
+          : '';
+      
+      const dataStats = response.data.length > 0 
+        ? ` • Last ${filters.hours}h • Limit: ${filters.limit}` 
+        : '';
+      
+      showToastMessage(`✅ ${response.data.length} location points loaded${sessionInfo}${dataStats}`);
+      
       drawHeatmap(response.data);
     } catch (error) {
       console.error('Error loading UWB data:', error);
@@ -328,6 +352,13 @@ const HeatmapAnalytics = () => {
     }));
   };
 
+  const showToastMessage = (message) => {
+    setToastMessage(message);
+    setShowToast(true);
+    // Auto hide after 3 seconds
+    setTimeout(() => setShowToast(false), 3000);
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     loadUWBData();
@@ -378,12 +409,22 @@ const HeatmapAnalytics = () => {
                   <Col md={3}>
                     <Form.Group className="mb-3">
                       <Form.Label>Session ID</Form.Label>
-                      <Form.Control
-                        type="text"
-                        placeholder="Optional session filter"
+                      <Form.Select
                         value={filters.session_id}
                         onChange={(e) => handleFilterChange('session_id', e.target.value)}
-                      />
+                      >
+                        <option value="">All Sessions</option>
+                        {sessionIds.map(sessionId => (
+                          <option key={sessionId} value={sessionId}>
+                            {sessionId}
+                          </option>
+                        ))}
+                      </Form.Select>
+                      {sessionIds.length === 0 && (
+                        <Form.Text className="text-muted">
+                          Generate heatmap first to see available sessions
+                        </Form.Text>
+                      )}
                     </Form.Group>
                   </Col>
                   <Col md={3}>
@@ -464,47 +505,44 @@ const HeatmapAnalytics = () => {
                 </Alert>
               )}
 
-              {/* Data Summary */}
-              {uwbData.length > 0 && (
-                <Alert variant="success" className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center">
-                    <div>
-                      <i className="fas fa-info-circle me-2"></i>
-                      Loaded {uwbData.length} location points
-                      {filters.session_id && ` for session: ${filters.session_id}`}
-                    </div>
-                    <div className="text-end">
-                      <small>
-                        Last {filters.hours}h | Limit: {filters.limit}
-                        {lastUpdate && (
-                          <><br/>Updated: {lastUpdate.toLocaleTimeString()}</>
-                        )}
-                      </small>
-                    </div>
-                  </div>
-                </Alert>
-              )}
-
               {/* Export Controls */}
               {uwbData.length > 0 && (
-                <div className="text-end mb-3">
-                  <Button 
-                    variant="outline-primary" 
-                    size="sm" 
-                    className="me-2"
-                    onClick={exportHeatmap}
-                  >
-                    <i className="fas fa-download me-2"></i>
-                    Export Heatmap
-                  </Button>
-                  <Button 
-                    variant="outline-success" 
-                    size="sm"
-                    onClick={exportData}
-                  >
-                    <i className="fas fa-file-csv me-2"></i>
-                    Export Data (CSV)
-                  </Button>
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <div className="d-flex align-items-center">
+                    <div className="me-4">
+                      <small className="text-muted">Data Points:</small>
+                      <strong className="ms-1">{uwbData.length}</strong>
+                    </div>
+                    <div className="me-4">
+                      <small className="text-muted">Sessions:</small>
+                      <strong className="ms-1">{sessionIds.length}</strong>
+                    </div>
+                    {lastUpdate && (
+                      <div className="me-4">
+                        <small className="text-muted">Updated:</small>
+                        <strong className="ms-1">{lastUpdate.toLocaleTimeString()}</strong>
+                      </div>
+                    )}
+                  </div>
+                  <div className="btn-group">
+                    <Button 
+                      variant="outline-primary" 
+                      size="sm" 
+                      className="me-2"
+                      onClick={exportHeatmap}
+                    >
+                      <i className="fas fa-download me-2"></i>
+                      Export Heatmap
+                    </Button>
+                    <Button 
+                      variant="outline-success" 
+                      size="sm"
+                      onClick={exportData}
+                    >
+                      <i className="fas fa-file-csv me-2"></i>
+                      Export Data (CSV)
+                    </Button>
+                  </div>
                 </div>
               )}
 
@@ -633,6 +671,30 @@ const HeatmapAnalytics = () => {
           </Card>
         </Col>
       </Row>
+
+      {/* Toast Notifications */}
+      <ToastContainer
+        className="position-fixed"
+        position="top-end"
+        style={{ zIndex: 1050 }}
+      >
+        <Toast 
+          show={showToast} 
+          onClose={() => setShowToast(false)}
+          bg="success"
+          delay={3000}
+          autohide
+        >
+          <Toast.Header>
+            <i className="fas fa-check-circle text-success me-2"></i>
+            <strong className="me-auto">Heatmap Generated</strong>
+            <small>{lastUpdate && lastUpdate.toLocaleTimeString()}</small>
+          </Toast.Header>
+          <Toast.Body className="text-white">
+            {toastMessage}
+          </Toast.Body>
+        </Toast>
+      </ToastContainer>
     </Container>
   );
 };
