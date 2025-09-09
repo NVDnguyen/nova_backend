@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Container, Row, Col, Card, Button, Alert, Navbar, Nav, Dropdown, Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
 import ProductManagement from './ProductManagement';
+import HeatmapAnalytics from './HeatmapAnalytics';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -15,6 +16,8 @@ const Dashboard = () => {
     switch (activeTab) {
       case 'products':
         return <ProductManagement />;
+      case 'heatmap':
+        return <HeatmapAnalytics />;
       case 'overview':
       default:
         return renderOverview();
@@ -61,12 +64,18 @@ const Dashboard = () => {
         <Col md={4} className="mb-3">
           <Card className="h-100 border-info">
             <Card.Body className="text-center">
-              <i className="fas fa-users fs-1 text-info mb-3"></i>
-              <Card.Title>User Management</Card.Title>
+              <i className="fas fa-map-marked-alt fs-1 text-info mb-3"></i>
+              <Card.Title>Heatmap Analytics</Card.Title>
               <Card.Text>
-                View and manage user accounts, permissions, and access levels.
+                Visualize UWB tracking data and movement patterns on the map.
               </Card.Text>
-              <Button variant="info" disabled>Coming Soon</Button>
+              <Button 
+                variant="info" 
+                onClick={() => setActiveTab('heatmap')}
+              >
+                <i className="fas fa-arrow-right me-2"></i>
+                Open Heatmap
+              </Button>
             </Card.Body>
           </Card>
         </Col>
@@ -198,6 +207,15 @@ const Dashboard = () => {
                 >
                   <i className="fas fa-box me-2"></i>
                   Product Management
+                </button>
+              </li>
+              <li className="nav-item">
+                <button 
+                  className={`nav-link ${activeTab === 'heatmap' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('heatmap')}
+                >
+                  <i className="fas fa-map-marked-alt me-2"></i>
+                  Heatmap Analytics
                 </button>
               </li>
             </ul>
