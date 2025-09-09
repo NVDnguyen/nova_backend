@@ -1,5 +1,6 @@
 # backend/__init__.py
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from passlib.context import CryptContext
 from celery import Celery
 from fastapi_cache import FastAPICache
@@ -32,6 +33,15 @@ async def lifespan(app: FastAPI):
 
 # --- App Initialization ---
 app = FastAPI(title="Shopping Cart API", lifespan=lifespan)
+
+# --- CORS Middleware ---
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],  # React development server
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 # --- Security ---
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")

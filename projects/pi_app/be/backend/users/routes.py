@@ -49,17 +49,17 @@ async def login_user(
     user_doc = users_collection.find_one({"email": form_data.username})
     
     if user_doc and pwd_context.verify(form_data.password, user_doc["hashed_password"]):
-        user_role = user_doc.get("role", Role.SHOP_CLIENT) # Default to SHOP_CLIENT if role not found
+        user_role = user_doc.get("role", Role.SHOP_CLIENT.value) # Default to SHOP_CLIENT if role not found
         
         # Extract client information
         user_agent = request.headers.get("user-agent") if request else None
         ip_address = request.client.host if request and hasattr(request, 'client') else None
         
-        token_data = {"sub": form_data.username, "role": user_role.value}
+        token_data = {"sub": form_data.username, "role": user_role}
         access_token, session_id = await auth.create_access_token(
             data=token_data,
             user_identity=form_data.username,
-            user_role=user_role.value,
+            user_role=user_role,
             user_agent=user_agent,
             ip_address=ip_address
         )
