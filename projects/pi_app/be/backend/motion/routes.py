@@ -3,8 +3,8 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query, Body
 from pymongo import DESCENDING, collection
 from typing import List, Optional
 from datetime import datetime, timedelta
-from ..models import MotionLogEntry, MotionEventLogEntry, Role
-from ..database import get_motion_logs_collection, get_motion_events_collection
+from ..models import MotionLogEntry, MotionEventLogEntry, UWBLocationLogEntry, Role
+from ..database import get_motion_logs_collection, get_motion_events_collection, get_uwb_locations_collection
 from .. import auth
 
 router = APIRouter(
@@ -62,6 +62,32 @@ async def log_motion_event(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to log motion event: {str(e)}"
+        )
+
+
+@router.post('/uwb-location', status_code=status.HTTP_201_CREATED)
+async def log_uwb_location(
+    location_data: UWBLocationLogEntry,
+    uwb_locations_collection: collection.Collection = Depends(get_uwb_locations_collection)
+):
+    """
+    Log UWB location tracking data from smart cart.
+    This endpoint receives real-time position data from UWB sensors.
+    """
+    try:
+        # Convert to dict and insert
+        location_doc = location_data.model_dump()
+        result = uwb_locations_collection.insert_one(location_doc)
+        
+        return {
+            "success": True,
+            "message": "UWB location logged successfully",
+            "location_id": str(result.inserted_id)
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to log UWB location: {str(e)}"
         )
 
 
@@ -225,15 +251,59 @@ async def get_motion_stats(
         )
 
 
+@router.get('/uwb-locations', response_model=List[UWBLocationLogEntry])
+async def get_uwb_locations(
+    current_user: auth.TokenData = Depends(auth.role_required([Role.ADMIN, Role.SHOP_CLIENT])),
+    uwb_locations_collection: collection.Collection = Depends(get_uwb_locations_collection),
+    cart_id: Optional[str] = Query(None, description="Filter by cart ID"),
+    session_id: Optional[str] = Query(None, description="Filter by session ID"),
+    limit: int = Query(100, ge=1, le=1000, description="Number of location logs to return"),
+    hours: int = Query(24, ge=1, le=168, description="Hours to look back")
+):
+    """
+    Retrieve UWB location tracking logs.
+    """
+    try:
+        # Build filter query
+        filter_query = {}
+        
+        # Time filter
+        since = datetime.utcnow() - timedelta(hours=hours)
+        filter_query["timestamp"] = {"$gte": since}
+        
+        # Cart filter
+        if cart_id:
+            filter_query["cart_id"] = cart_id
+            
+        # Session filter
+        if session_id:
+            filter_query["session_id"] = session_id
+        
+        # Query locations
+        locations = list(uwb_locations_collection.find(
+            filter_query,
+            {'_id': 0}
+        ).sort("timestamp", DESCENDING).limit(limit))
+        
+        return locations
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve UWB location logs: {str(e)}"
+        )
+
+
 @router.delete('/logs', status_code=status.HTTP_204_NO_CONTENT)
 async def clear_motion_logs(
     current_user: auth.TokenData = Depends(auth.role_required([Role.ADMIN])),
     motion_logs_collection: collection.Collection = Depends(get_motion_logs_collection),
     motion_events_collection: collection.Collection = Depends(get_motion_events_collection),
+    uwb_locations_collection: collection.Collection = Depends(get_uwb_locations_collection),
     older_than_hours: int = Query(168, ge=1, description="Delete logs older than this many hours")
 ):
     """
-    Clear old motion logs. Admin only.
+    Clear old motion and location logs. Admin only.
     """
     try:
         cutoff_time = datetime.utcnow() - timedelta(hours=older_than_hours)
@@ -242,11 +312,13 @@ async def clear_motion_logs(
         # Delete old logs
         logs_result = motion_logs_collection.delete_many(filter_query)
         events_result = motion_events_collection.delete_many(filter_query)
+        locations_result = uwb_locations_collection.delete_many(filter_query)
         
         return {
             "success": True,
             "deleted_logs": logs_result.deleted_count,
             "deleted_events": events_result.deleted_count,
+            "deleted_locations": locations_result.deleted_count,
             "cutoff_time": cutoff_time.isoformat()
         }
         

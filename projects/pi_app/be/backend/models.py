@@ -263,3 +263,15 @@ class MotionEventLogEntry(BaseModel):
     session_id: Optional[str] = Field(None, description="Cart session identifier")
     cart_id: Optional[str] = Field(None, description="Physical cart identifier")
     processed_by: Optional[str] = Field(None, description="System/user that processed this event")
+
+
+class UWBLocationLogEntry(BaseModel):
+    """Model for logging UWB location tracking data from smart cart."""
+    x: float = Field(..., description="X coordinate position")
+    y: float = Field(..., description="Y coordinate position")
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    session_id: Optional[str] = Field(None, description="Cart session identifier")
+    cart_id: Optional[str] = Field(None, description="Physical cart identifier")
+    raw_distances: Optional[List[int]] = Field(None, description="Raw distance measurements to anchors")
+    filtered: bool = Field(default=True, description="Whether position was filtered/smoothed")
+    tracking_mode: bool = Field(default=True, description="Whether tracking mode was active")

@@ -4,6 +4,7 @@
 import time
 import random
 import threading
+import numpy as np
 from typing import Dict, Any, Optional
 
 class MockSILABSUARTReader:
@@ -180,3 +181,136 @@ class MockLoadMotionReader:
         """Update cart ID."""
         self.cart_id = cart_id
         print(f"[MOCK] Updated cart ID: {cart_id}")
+
+
+class MockUWBSerialReader:
+    """Mock UWB Serial Reader for development mode."""
+    
+    def __init__(self, port='/dev/ttyACM0', baudrate=115200, location_logger=None):
+        self.port = port
+        self.baudrate = baudrate
+        self.location_logger = location_logger
+        self.is_reading = False
+        self.position_history = []
+        self.last_logged_time = 0
+        self.log_interval = 1.0
+        self._simulate_thread = None
+        self._stop_simulation = False
+        
+        # Simulation parameters for UWB positioning
+        self.current_position = [3000.0, 1500.0]  # Start near center of map
+        self.target_position = [3000.0, 1500.0]
+        self.movement_speed = 50.0  # pixels per second
+        self.position_noise = 10.0  # noise in position readings
+        self.raw_distances = [1000, 1200, 1500, 800]  # Mock distances to anchors
+        
+        print(f"[MOCK] Initialized MockUWBSerialReader on {port}")
+    
+    def start_reading(self):
+        """Start mock UWB reading simulation."""
+        print("[MOCK] Starting UWB simulation...")
+        self.is_reading = True
+        self._stop_simulation = False
+        self._simulate_thread = threading.Thread(target=self._simulate_uwb_data, daemon=True)
+        self._simulate_thread.start()
+        return True
+    
+    def stop_reading(self):
+        """Stop mock UWB reading simulation."""
+        print("[MOCK] Stopping UWB simulation...")
+        self.is_reading = False
+        self._stop_simulation = True
+        if self._simulate_thread:
+            self._simulate_thread.join(timeout=1)
+    
+    def _simulate_uwb_data(self):
+        """Simulate realistic UWB positioning data."""
+        import time
+        while not self._stop_simulation and self.is_reading:
+            # Simulate random walk movement
+            if random.random() < 0.1:  # 10% chance to change direction
+                self.target_position = [
+                    random.uniform(500, 6500),  # X range
+                    random.uniform(200, 3000)   # Y range
+                ]
+            
+            # Move towards target
+            dx = self.target_position[0] - self.current_position[0]
+            dy = self.target_position[1] - self.current_position[1]
+            distance = (dx**2 + dy**2)**0.5
+            
+            if distance > 5:  # Only move if not at target
+                move_x = (dx / distance) * self.movement_speed * 0.1  # 0.1 sec interval
+                move_y = (dy / distance) * self.movement_speed * 0.1
+                self.current_position[0] += move_x
+                self.current_position[1] += move_y
+            
+            # Add noise to position
+            noisy_x = self.current_position[0] + random.uniform(-self.position_noise, self.position_noise)
+            noisy_y = self.current_position[1] + random.uniform(-self.position_noise, self.position_noise)
+            
+            # Update mock raw distances (simulate distance to anchors)
+            for i in range(4):
+                self.raw_distances[i] += random.randint(-5, 5)
+                self.raw_distances[i] = max(100, min(8000, self.raw_distances[i]))
+            
+            # Store position for get_latest_data
+            self._current_mock_data = f"0x{1000+i:04x}: ={self.raw_distances[0]} 0x{1001+i:04x}: ={self.raw_distances[1]} 0x{1002+i:04x}: ={self.raw_distances[2]} 0x{1003+i:04x}: ={self.raw_distances[3]}"
+            self._current_position = [noisy_x, noisy_y]
+            
+            time.sleep(0.1)  # 10Hz update rate
+    
+    def get_latest_data(self):
+        """Return mock serial data string."""
+        if hasattr(self, '_current_mock_data'):
+            data = self._current_mock_data
+            return data
+        return None
+    
+    def lse_trilateration(self, distances):
+        """Mock trilateration - just return current simulated position."""
+        return self._current_position if hasattr(self, '_current_position') else [3000.0, 1500.0]
+    
+    def process_data(self, raw_data):
+        """Process mock data and return position."""
+        if not raw_data:
+            return None
+            
+        # Simulate the same processing as real UWBSerialReader
+        import re
+        import numpy as np
+        
+        serial_pattern = re.compile(r'0x[\da-f]{4}:\s*=(\d+)')
+        dist = list(map(int, serial_pattern.findall(raw_data)))
+        
+        if len(dist) < 4:
+            return None
+        
+        # Use simulated position
+        pos = np.array(self._current_position if hasattr(self, '_current_position') else [3000.0, 1500.0])
+        
+        # Add to position history for filtering
+        self.position_history.append(pos)
+        if len(self.position_history) > 50:
+            self.position_history.pop(0)
+        
+        filtered_pos = np.median(np.array(self.position_history), axis=0)
+        
+        # Log location data if logger is available
+        current_time = time.time()
+        if (self.location_logger and 
+            current_time - self.last_logged_time >= self.log_interval):
+            self.location_logger.log_uwb_location(
+                x=float(filtered_pos[0]),
+                y=float(filtered_pos[1]),
+                raw_distances=dist[:4],
+                filtered=True,
+                tracking_mode=self.is_reading
+            )
+            self.last_logged_time = current_time
+        
+        return filtered_pos
+    
+    def set_location_logger(self, logger):
+        """Set the location logger for this mock UWB reader."""
+        self.location_logger = logger
