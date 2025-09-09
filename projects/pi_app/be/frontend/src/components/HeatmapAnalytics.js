@@ -396,11 +396,11 @@ const HeatmapAnalytics = () => {
       <Row>
         <Col>
           <Card>
-            <Card.Header className="bg-info text-white">
-              <h4 className="mb-0">
-                <i className="fas fa-map-marked-alt me-2"></i>
-                Heatmap Analytics
-              </h4>
+            <Card.Header>
+              <h3 className="mb-0">
+                <i className="fas fa-map-marked-alt me-2 text-primary" style={{fontSize: '1.5em'}}></i>
+                <span style={{fontSize: '1.2em'}}>Heatmap Analytics</span>
+              </h3>
             </Card.Header>
             <Card.Body>
               {/* Filter Form */}

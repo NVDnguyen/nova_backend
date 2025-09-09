@@ -4,6 +4,7 @@ import { Container, Row, Col, Card, Button, Alert, Navbar, Nav, Dropdown, Modal 
 import { useAuth } from '../contexts/AuthContext';
 import ProductManagement from './ProductManagement';
 import HeatmapAnalytics from './HeatmapAnalytics';
+import BehaviorAnalytics from './BehaviorAnalytics';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -18,6 +19,8 @@ const Dashboard = () => {
         return <ProductManagement />;
       case 'heatmap':
         return <HeatmapAnalytics />;
+      case 'behavior':
+        return <BehaviorAnalytics />;
       case 'overview':
       default:
         return renderOverview();
@@ -64,13 +67,13 @@ const Dashboard = () => {
         <Col md={4} className="mb-3">
           <Card className="h-100 border-info">
             <Card.Body className="text-center">
-              <i className="fas fa-map-marked-alt fs-1 text-info mb-3"></i>
-              <Card.Title>Heatmap Analytics</Card.Title>
+              <i className="fas fa-map-marked-alt fs-1 text-primary mb-3" style={{fontSize: '3em'}}></i>
+              <Card.Title style={{fontSize: '1.3em'}}>Heatmap Analytics</Card.Title>
               <Card.Text>
                 Visualize UWB tracking data and movement patterns on the map.
               </Card.Text>
               <Button 
-                variant="info" 
+                variant="primary" 
                 onClick={() => setActiveTab('heatmap')}
               >
                 <i className="fas fa-arrow-right me-2"></i>
@@ -81,14 +84,20 @@ const Dashboard = () => {
         </Col>
 
         <Col md={4} className="mb-3">
-          <Card className="h-100 border-success">
+          <Card className="h-100 border-info">
             <Card.Body className="text-center">
-              <i className="fas fa-chart-line fs-1 text-success mb-3"></i>
-              <Card.Title>Analytics</Card.Title>
+              <i className="fas fa-chart-line fs-1 text-primary mb-3" style={{fontSize: '3em'}}></i>
+              <Card.Title style={{fontSize: '1.3em'}}>Behavior Analytics</Card.Title>
               <Card.Text>
-                View sales analytics, user activity, and system performance.
+                Analyze add/remove behavior patterns by hour of day.
               </Card.Text>
-              <Button variant="success" disabled>Coming Soon</Button>
+              <Button 
+                variant="primary" 
+                onClick={() => setActiveTab('behavior')}
+              >
+                <i className="fas fa-arrow-right me-2"></i>
+                Open Analytics
+              </Button>
             </Card.Body>
           </Card>
         </Col>
@@ -213,9 +222,20 @@ const Dashboard = () => {
                 <button 
                   className={`nav-link ${activeTab === 'heatmap' ? 'active' : ''}`}
                   onClick={() => setActiveTab('heatmap')}
+                  style={{fontSize: '1.1em'}}
                 >
-                  <i className="fas fa-map-marked-alt me-2"></i>
+                  <i className="fas fa-map-marked-alt me-2 text-primary" style={{fontSize: '1.3em'}}></i>
                   Heatmap Analytics
+                </button>
+              </li>
+              <li className="nav-item">
+                <button 
+                  className={`nav-link ${activeTab === 'behavior' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('behavior')}
+                  style={{fontSize: '1.1em'}}
+                >
+                  <i className="fas fa-chart-line me-2 text-primary" style={{fontSize: '1.3em'}}></i>
+                  Behavior Analytics
                 </button>
               </li>
             </ul>
