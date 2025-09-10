@@ -8,6 +8,28 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  padding-top: 0; /* Reset any default padding */
+}
+
+/* Fixed header body adjustment */
+.fixed-header-body {
+  padding-top: 70px !important; /* Space for fixed header */
+}
+
+/* Smooth scrolling for anchor links */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Fixed header specific styles */
+.navbar.fixed-top {
+  transition: all 0.3s ease;
+}
+
+/* Ensure content doesn't jump when scrolling */
+.main-content {
+  padding-top: 20px;
+  min-height: calc(100vh - 70px);
 }
 
 code {

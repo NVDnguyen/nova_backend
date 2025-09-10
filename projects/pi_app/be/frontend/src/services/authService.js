@@ -46,8 +46,24 @@ class AuthService {
     axios.interceptors.response.use(
       (response) => response,
       async (error) => {
-        if (error.response?.status === 401) {
-          this.log('Received 401, clearing auth data');
+        const originalRequest = error.config;
+        
+        if (error.response?.status === 401 && !originalRequest._retry) {
+          originalRequest._retry = true;
+          this.log('Received 401, attempting token refresh');
+          
+          try {
+            const refreshResult = await this.refreshToken();
+            if (refreshResult.success) {
+              this.log('Token refreshed successfully, retrying original request');
+              originalRequest.headers.Authorization = `Bearer ${refreshResult.accessToken}`;
+              return axios(originalRequest);
+            }
+          } catch (refreshError) {
+            this.error('Token refresh failed', refreshError);
+          }
+          
+          this.log('Token refresh failed, clearing auth data and redirecting to login');
           this.clearAuthData();
           window.location.href = '/login';
         }
@@ -106,6 +122,9 @@ class AuthService {
 
       this.log('Login successful, tokens saved to localStorage');
 
+      // Bắt đầu auto-refresh token
+      this.startAutoRefresh();
+
       return {
         success: true,
         user: {
@@ -155,9 +174,103 @@ class AuthService {
     }
   }
 
+  // Refresh token khi sắp hết hạn
+  async refreshToken() {
+    try {
+      const refreshToken = this.getRefreshToken();
+      if (!refreshToken) {
+        throw new Error('No refresh token available');
+      }
+
+      this.log('Attempting to refresh token');
+
+      const response = await axios.post(`${this.API_URL}/auth/refresh`, {
+        refresh_token: refreshToken
+      }, {
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        timeout: 10000
+      });
+
+      this.log('Token refresh response received', response.data);
+
+      const { access_token, refresh_token: newRefreshToken } = response.data;
+
+      if (!access_token) {
+        throw new Error('No access token received from refresh');
+      }
+
+      // Lưu token mới
+      this.setToken(access_token);
+      if (newRefreshToken) {
+        this.setRefreshToken(newRefreshToken);
+      }
+
+      this.log('Token refreshed successfully');
+
+      return {
+        success: true,
+        accessToken: access_token,
+        refreshToken: newRefreshToken
+      };
+
+    } catch (error) {
+      this.error('Token refresh failed', error);
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  // Kiểm tra và tự động refresh token nếu sắp hết hạn
+  async checkAndRefreshToken() {
+    const token = this.getToken();
+    if (!token) return false;
+
+    try {
+      const decodedToken = jwtDecode(token);
+      const currentTime = Date.now() / 1000;
+      const timeUntilExpiry = decodedToken.exp - currentTime;
+
+      // Nếu token sẽ hết hạn trong vòng 5 phút (300 giây), refresh ngay
+      if (timeUntilExpiry < 300) {
+        this.log('Token will expire soon, refreshing...');
+        const refreshResult = await this.refreshToken();
+        return refreshResult.success;
+      }
+
+      return true;
+    } catch (error) {
+      this.error('Check token error', error);
+      return false;
+    }
+  }
+
+  // Bắt đầu auto-refresh timer
+  startAutoRefresh() {
+    // Kiểm tra token mỗi 2 phút
+    this.refreshInterval = setInterval(async () => {
+      await this.checkAndRefreshToken();
+    }, 120000); // 2 minutes
+
+    this.log('Auto-refresh timer started');
+  }
+
+  // Dừng auto-refresh timer
+  stopAutoRefresh() {
+    if (this.refreshInterval) {
+      clearInterval(this.refreshInterval);
+      this.refreshInterval = null;
+      this.log('Auto-refresh timer stopped');
+    }
+  }
+
   // Đăng xuất
   logout() {
     this.log('Logging out');
+    this.stopAutoRefresh();
     this.clearAuthData();
   }
 

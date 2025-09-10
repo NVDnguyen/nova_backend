@@ -1,15 +1,26 @@
 // src/components/Dashboard.js
-import React, { useState } from 'react';
-import { Container, Row, Col, Card, Button, Alert, Navbar, Nav, Dropdown, Modal } from 'react-bootstrap';
+import React, { useState, useEffect } from 'react';
+import { Container, Row, Col, Card, Button, Alert, Navbar, Nav, Dropdown } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
+import Header from './Header';
 import ProductManagement from './ProductManagement';
 import HeatmapAnalytics from './HeatmapAnalytics';
 import BehaviorAnalytics from './BehaviorAnalytics';
+import PurchaseReports from './PurchaseReports';
+import authService from '../services/authService';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
-  const [showAdminModal, setShowAdminModal] = useState(false);  const handleLogout = () => {
+
+  // Khởi động auto-refresh token khi component mount
+  useEffect(() => {
+    authService.startAutoRefresh();
+    
+    return () => {
+      authService.stopAutoRefresh();
+    };
+  }, []);  const handleLogout = () => {
     logout();
   };
 
@@ -21,6 +32,8 @@ const Dashboard = () => {
         return <HeatmapAnalytics />;
       case 'behavior':
         return <BehaviorAnalytics />;
+      case 'reports':
+        return <PurchaseReports />;
       case 'overview':
       default:
         return renderOverview();
@@ -29,117 +42,128 @@ const Dashboard = () => {
 
   const renderOverview = () => (
     <>
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h1>Welcome to NOVA-SCI Admin Dashboard</h1>
-        <div className="text-muted">
-          <i className="fas fa-clock me-1"></i>
-          {new Date().toLocaleString()}
-        </div>
+      {/* Welcome Header with Image */}
+      <div className="mb-4">
+        <Row className="align-items-center">
+          <Col md={8}>
+            <h1 className="mb-2">Welcome to NOVA-SCI Admin Dashboard</h1>
+            <p className="text-muted fs-5 mb-0">
+              Your comprehensive IoT shopping cart management system
+            </p>
+          </Col>
+          <Col md={4} className="text-end">
+            <img 
+              src="/welcome.png" 
+              alt="NOVA-SCI Welcome" 
+              className="img-fluid rounded shadow-sm"
+              style={{maxHeight: '120px', objectFit: 'contain'}}
+            />
+          </Col>
+        </Row>
+        <hr className="my-4" />
       </div>
-      
-      {/* Success Alert */}
-      <Alert variant="success" className="mb-4">
-        <i className="fas fa-check-circle me-2"></i>
-        <strong>Login Successful!</strong> You are now logged in as an administrator.
-      </Alert>
 
-      {/* Feature Cards */}
-      <Row>
-        <Col md={4} className="mb-3">
-          <Card className="h-100 border-primary">
-            <Card.Body className="text-center">
-              <i className="fas fa-box fs-1 text-primary mb-3"></i>
-              <Card.Title>Product Management</Card.Title>
-              <Card.Text>
-                Manage your product inventory, add new items, and update pricing.
+      {/* Main Feature Cards - Analytics & Management */}
+      <Row className="g-4 mb-4">
+        <Col lg={6} md={6}>
+          <Card className="h-100 border-primary shadow-sm">
+            <Card.Body className="text-center p-4">
+              <div className="mb-3">
+                <i className="fas fa-map-marked-alt text-primary mb-3" style={{fontSize: '4em'}}></i>
+              </div>
+              <Card.Title className="h4 text-primary">Heatmap Analytics</Card.Title>
+              <Card.Text className="text-muted mb-4">
+                Visualize customer movement patterns and UWB tracking data with interactive heatmaps
               </Card.Text>
               <Button 
                 variant="primary" 
-                onClick={() => setActiveTab('products')}
-              >
-                <i className="fas fa-arrow-right me-2"></i>
-                Open Products
-              </Button>
-            </Card.Body>
-          </Card>
-        </Col>
-
-        <Col md={4} className="mb-3">
-          <Card className="h-100 border-info">
-            <Card.Body className="text-center">
-              <i className="fas fa-map-marked-alt fs-1 text-primary mb-3" style={{fontSize: '3em'}}></i>
-              <Card.Title style={{fontSize: '1.3em'}}>Heatmap Analytics</Card.Title>
-              <Card.Text>
-                Visualize UWB tracking data and movement patterns on the map.
-              </Card.Text>
-              <Button 
-                variant="primary" 
+                size="lg"
+                className="px-4"
                 onClick={() => setActiveTab('heatmap')}
               >
-                <i className="fas fa-arrow-right me-2"></i>
-                Open Heatmap
+                <i className="fas fa-chart-area me-2"></i>
+                Launch Heatmap
               </Button>
             </Card.Body>
           </Card>
         </Col>
 
-        <Col md={4} className="mb-3">
-          <Card className="h-100 border-info">
-            <Card.Body className="text-center">
-              <i className="fas fa-chart-line fs-1 text-primary mb-3" style={{fontSize: '3em'}}></i>
-              <Card.Title style={{fontSize: '1.3em'}}>Behavior Analytics</Card.Title>
-              <Card.Text>
-                Analyze add/remove behavior patterns by hour of day.
+        <Col lg={6} md={6}>
+          <Card className="h-100 border-info shadow-sm">
+            <Card.Body className="text-center p-4">
+              <div className="mb-3">
+                <i className="fas fa-chart-line text-primary mb-3" style={{fontSize: '4em'}}></i>
+              </div>
+              <Card.Title className="h4 text-primary">Behavior Analytics</Card.Title>
+              <Card.Text className="text-muted mb-4">
+                Analyze customer add/remove patterns and shopping behavior trends by time
               </Card.Text>
               <Button 
                 variant="primary" 
+                size="lg"
+                className="px-4"
                 onClick={() => setActiveTab('behavior')}
               >
-                <i className="fas fa-arrow-right me-2"></i>
-                Open Analytics
+                <i className="fas fa-analytics me-2"></i>
+                View Behavior
               </Button>
             </Card.Body>
           </Card>
         </Col>
       </Row>
 
-      {/* Additional Feature Cards Row */}
-      <Row>
-        <Col md={4} className="mb-3">
-          <Card className="h-100 border-warning">
+      {/* Secondary Feature Cards */}
+      <Row className="g-4">
+        <Col lg={4} md={6}>
+          <Card className="h-100 border-success shadow-sm">
             <Card.Body className="text-center">
-              <i className="fas fa-cog fs-1 text-warning mb-3"></i>
-              <Card.Title>System Settings</Card.Title>
+              <i className="fas fa-box text-success mb-3" style={{fontSize: '2.5em'}}></i>
+              <Card.Title className="h5">Product Management</Card.Title>
               <Card.Text>
-                Configure system parameters, integrations, and preferences.
+                Manage inventory, pricing, and product information
               </Card.Text>
-              <Button variant="warning" disabled>Coming Soon</Button>
+              <Button 
+                variant="outline-success" 
+                onClick={() => setActiveTab('products')}
+              >
+                <i className="fas fa-cog me-2"></i>
+                Manage Products
+              </Button>
             </Card.Body>
           </Card>
         </Col>
 
-        <Col md={4} className="mb-3">
-          <Card className="h-100 border-dark">
+        <Col lg={4} md={6}>
+          <Card className="h-100 border-warning shadow-sm">
             <Card.Body className="text-center">
-              <i className="fas fa-database fs-1 text-dark mb-3"></i>
-              <Card.Title>Data Management</Card.Title>
+              <i className="fas fa-chart-bar text-warning mb-3" style={{fontSize: '2.5em'}}></i>
+              <Card.Title className="h5">Purchase Reports</Card.Title>
               <Card.Text>
-                Import, export, and backup your system data.
+                Revenue analytics, payment status, and sales reports
               </Card.Text>
-              <Button variant="dark" disabled>Coming Soon</Button>
+              <Button 
+                variant="outline-warning" 
+                onClick={() => setActiveTab('reports')}
+              >
+                <i className="fas fa-file-invoice me-2"></i>
+                View Reports
+              </Button>
             </Card.Body>
           </Card>
         </Col>
 
-        <Col md={4} className="mb-3">
-          <Card className="h-100 border-secondary">
+        <Col lg={4} md={6}>
+          <Card className="h-100 border-secondary shadow-sm">
             <Card.Body className="text-center">
-              <i className="fas fa-bell fs-1 text-secondary mb-3"></i>
-              <Card.Title>Notifications</Card.Title>
+              <i className="fas fa-user-tie text-secondary mb-3" style={{fontSize: '2.5em'}}></i>
+              <Card.Title className="h5">Staff Management</Card.Title>
               <Card.Text>
-                Manage alerts, notifications, and system messages.
+                Employee management and staff scheduling tools
               </Card.Text>
-              <Button variant="secondary" disabled>Coming Soon</Button>
+              <Button variant="outline-secondary" disabled>
+                <i className="fas fa-users me-2"></i>
+                Coming Soon
+              </Button>
             </Card.Body>
           </Card>
         </Col>
@@ -148,54 +172,13 @@ const Dashboard = () => {
   );
 
   return (
-    <div className="min-vh-100" style={{ backgroundColor: '#f8f9fa' }}>
-      {/* Top Navigation */}
-      <nav className="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
-        <Container fluid>
-          <span className="navbar-brand mb-0 h1">
-            <i className="fas fa-tachometer-alt me-2"></i>
-            NOVA-SCI Admin Dashboard
-          </span>
-          
-          <div className="navbar-nav ms-auto d-flex flex-row align-items-center">
-            {/* Admin Info Dropdown */}
-            <div className="nav-item dropdown me-3">
-              <button 
-                className="btn btn-outline-light dropdown-toggle d-flex align-items-center" 
-                type="button" 
-                id="adminDropdown" 
-                data-bs-toggle="dropdown" 
-                aria-expanded="false"
-              >
-                <i className="fas fa-user-circle me-2"></i>
-                Admin
-              </button>
-              <ul className="dropdown-menu dropdown-menu-end" aria-labelledby="adminDropdown">
-                <li>
-                  <button 
-                    className="dropdown-item" 
-                    onClick={() => setShowAdminModal(true)}
-                  >
-                    <i className="fas fa-info-circle me-2"></i>
-                    View Details
-                  </button>
-                </li>
-              </ul>
-            </div>
-            
-            {/* Logout Button */}
-            <div className="nav-item">
-              <Button variant="outline-light" onClick={handleLogout}>
-                <i className="fas fa-sign-out-alt me-2"></i>
-                Logout
-              </Button>
-            </div>
-          </div>
-        </Container>
-      </nav>
+    <div className="min-vh-100 fixed-header-body" style={{ backgroundColor: '#f8f9fa' }}>
+      {/* Fixed Header */}
+      <Header />
 
-      {/* Main Content */}
-      <Container fluid className="py-4">
+      {/* Main Content with proper spacing for fixed header */}
+      <div className="main-content">
+        <Container fluid className="py-4">
         {/* Navigation Tabs */}
         <Row className="mb-4">
           <Col>
@@ -238,6 +221,16 @@ const Dashboard = () => {
                   Behavior Analytics
                 </button>
               </li>
+              <li className="nav-item">
+                <button 
+                  className={`nav-link ${activeTab === 'reports' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('reports')}
+                  style={{fontSize: '1.1em'}}
+                >
+                  <i className="fas fa-chart-bar me-2 text-primary" style={{fontSize: '1.3em'}}></i>
+                  Purchase Reports
+                </button>
+              </li>
             </ul>
           </Col>
         </Row>
@@ -249,78 +242,7 @@ const Dashboard = () => {
           </Col>
         </Row>
       </Container>
-
-      {/* Admin Details Modal */}
-      <Modal show={showAdminModal} onHide={() => setShowAdminModal(false)} centered>
-        <Modal.Header closeButton className="bg-primary text-white">
-          <Modal.Title>
-            <i className="fas fa-user-shield me-2"></i>
-            Administrator Details
-          </Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <Row>
-            <Col md={6}>
-              <div className="mb-3">
-                <strong className="text-muted">Email Address</strong>
-                <div className="fs-6">{user?.email || 'Unknown'}</div>
-              </div>
-              <div className="mb-3">
-                <strong className="text-muted">User Role</strong>
-                <div>
-                  <span className="badge bg-success fs-6 px-3 py-2">
-                    <i className="fas fa-crown me-1"></i>
-                    {user?.role || 'Unknown'}
-                  </span>
-                </div>
-              </div>
-            </Col>
-            <Col md={6}>
-              <div className="mb-3">
-                <strong className="text-muted">Session ID</strong>
-                <div className="font-monospace text-break" style={{fontSize: '0.9em'}}>
-                  {user?.sessionId || 'N/A'}
-                </div>
-              </div>
-              <div className="mb-3">
-                <strong className="text-muted">Login Time</strong>
-                <div className="fs-6">
-                  <i className="fas fa-clock me-1"></i>
-                  {new Date().toLocaleString()}
-                </div>
-              </div>
-            </Col>
-          </Row>
-          
-          <hr />
-          
-          <div className="text-center">
-            <div className="mb-2">
-              <strong className="text-muted">System Status</strong>
-            </div>
-            <div className="d-flex justify-content-center gap-3">
-              <span className="badge bg-success px-3 py-2">
-                <i className="fas fa-check-circle me-1"></i>
-                Online
-              </span>
-              <span className="badge bg-info px-3 py-2">
-                <i className="fas fa-shield-alt me-1"></i>
-                Authenticated
-              </span>
-              <span className="badge bg-warning text-dark px-3 py-2">
-                <i className="fas fa-key me-1"></i>
-                Admin Access
-              </span>
-            </div>
-          </div>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShowAdminModal(false)}>
-            <i className="fas fa-times me-2"></i>
-            Close
-          </Button>
-        </Modal.Footer>
-      </Modal>
+      </div> {/* Close main-content div */}
     </div>
   );
 };

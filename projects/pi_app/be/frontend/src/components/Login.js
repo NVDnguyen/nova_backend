@@ -13,18 +13,9 @@ const Login = () => {
   const { login, loading, error, clearError, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
-  const debug = process.env.REACT_APP_DEBUG === 'true';
-
-  const log = (message, data = null) => {
-    if (debug) {
-      console.log(`[Login Component] ${message}`, data ? data : '');
-    }
-  };
-
   // Redirect nếu đã đăng nhập
   useEffect(() => {
     if (isAuthenticated) {
-      log('User already authenticated, redirecting to dashboard');
       navigate('/dashboard');
     }
   }, [isAuthenticated, navigate]);
@@ -61,34 +52,21 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    log('Form submitted', { email });
 
     if (!validateForm()) {
-      log('Form validation failed', validationErrors);
       return;
     }
 
-    log('Attempting login with credentials:', { email, passwordLength: password.length });
     const result = await login(email, password);
     
     if (result.success) {
-      log('Login successful, redirecting to dashboard');
       navigate('/dashboard');
-    } else {
-      log('Login failed with error:', result.error);
     }
-  };
-
-  const handleDemoLogin = () => {
-    log('Demo login clicked');
-    setEmail('admin@example.com');
-    setPassword('admin123');
-    setValidationErrors({});
   };
 
   return (
     <div className="min-vh-100 d-flex align-items-center" style={{
-      background: 'linear-gradient(135deg, #007bff 0%, #0056b3 100%)',
+      background: 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)',
     }}>
       <Container>
         <Row className="justify-content-center">
@@ -177,7 +155,7 @@ const Login = () => {
                     className="w-100 fw-semibold py-3 mb-3"
                     disabled={loading}
                     style={{
-                      background: 'linear-gradient(135deg, #007bff 0%, #0056b3 100%)',
+                      background: 'linear-gradient(135deg, #64b5f6 0%, #42a5f5 100%)',
                       border: 'none'
                     }}
                   >
@@ -200,19 +178,6 @@ const Login = () => {
                       </>
                     )}
                   </Button>
-
-                  {/* Demo Login Button */}
-                  <Button
-                    type="button"
-                    variant="outline-secondary"
-                    size="lg"
-                    className="w-100 fw-semibold"
-                    onClick={handleDemoLogin}
-                    disabled={loading}
-                  >
-                    <i className="bi bi-person-gear me-2"></i>
-                    Use Demo Admin Account
-                  </Button>
                 </Form>
 
                 {/* Footer Info */}
@@ -224,23 +189,6 @@ const Login = () => {
                 </div>
               </Card.Body>
             </Card>
-
-            {/* Debug Info */}
-            {debug && (
-              <Card className="mt-3 border-warning">
-                <Card.Header className="bg-warning text-dark">
-                  <i className="bi bi-bug me-2"></i>
-                  Debug Information
-                </Card.Header>
-                <Card.Body>
-                  <small>
-                    <strong>API URL:</strong> {process.env.REACT_APP_API_BASE_URL}<br />
-                    <strong>Environment:</strong> {process.env.REACT_APP_ENV}<br />
-                    <strong>Demo Credentials:</strong> admin@example.com / admin123
-                  </small>
-                </Card.Body>
-              </Card>
-            )}
           </Col>
         </Row>
       </Container>

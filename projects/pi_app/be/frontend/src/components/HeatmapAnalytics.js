@@ -14,23 +14,26 @@ const HeatmapAnalytics = () => {
   const [sessionIds, setSessionIds] = useState([]);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [filters, setFilters] = useState({
+  const [filters, setFilters]= useState({
     session_id: '',
     limit: 100,
     hours: 24
   });
   const [heatmapSettings, setHeatmapSettings] = useState({
     intensity: 1.0,
-    opacity: 0.7
+    opacity: 0.7,
+    showGrid: true,
+    showDataPoints: false
   });
 
   // Map coordinates configuration
-  const MAP_CONFIG = {
+  const [MAP_CONFIG, setMapConfig] = useState({
     maxX: 3320,
     maxY: 6900,
-    canvasWidth: 800,
-    canvasHeight: 600
-  };
+    canvasWidth: 1000, // Default size, will be adjusted based on image aspect ratio
+    canvasHeight: 600,
+    aspectRatio: 6900 / 3320 // Y/X ratio for proper scaling
+  });
 
   useEffect(() => {
     loadMapImage();
@@ -53,34 +56,63 @@ const HeatmapAnalytics = () => {
     if (uwbData.length > 0) {
       drawHeatmap(uwbData);
     }
-  }, [heatmapSettings]);
+  }, [heatmapSettings, MAP_CONFIG]); // Added MAP_CONFIG dependency
 
   const loadMapImage = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
       
-      // Try to get map from API first
-      try {
-        const response = await axios.get('http://localhost:5001/api/map/map_image', {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          },
-          responseType: 'blob'
-        });
+      // Create image element to get natural dimensions
+      const img = new Image();
+      img.onload = () => {
+        console.log(`Image natural size: ${img.naturalWidth}x${img.naturalHeight}`);
         
-        const imageUrl = URL.createObjectURL(response.data);
-        setMapImage(imageUrl);
-      } catch (apiError) {
-        console.log('API map not available, using fallback image');
-        // Fallback to local image
-        setMapImage('/map_test.png');
-      }
+        // Calculate proper canvas size maintaining aspect ratio
+        const imageAspectRatio = img.naturalWidth / img.naturalHeight;
+        const maxCanvasWidth = 1200; // Maximum width for responsive design
+        const maxCanvasHeight = 800; // Maximum height
+        
+        let canvasWidth, canvasHeight;
+        
+        // Scale to fit within max dimensions while preserving aspect ratio
+        if (imageAspectRatio > maxCanvasWidth / maxCanvasHeight) {
+          // Image is wider, constrain by width
+          canvasWidth = maxCanvasWidth;
+          canvasHeight = Math.round(maxCanvasWidth / imageAspectRatio);
+        } else {
+          // Image is taller, constrain by height
+          canvasHeight = maxCanvasHeight;
+          canvasWidth = Math.round(maxCanvasHeight * imageAspectRatio);
+        }
+        
+        // Update map config with proper dimensions
+        setMapConfig(prev => ({
+          ...prev,
+          canvasWidth,
+          canvasHeight,
+          aspectRatio: img.naturalWidth / img.naturalHeight,
+          imageWidth: img.naturalWidth,
+          imageHeight: img.naturalHeight
+        }));
+        
+        console.log(`Canvas adjusted to: ${canvasWidth}x${canvasHeight} (aspect: ${imageAspectRatio.toFixed(2)})`);
+      };
+      
+      img.onerror = () => {
+        console.error('Failed to load image');
+        setError('Failed to load map image');
+      };
+      
+      // Use local map image directly
+      img.src = '/map_ok.jpg';
+      setMapImage('/map_ok.jpg');
+      console.log('Using local map image: /map_ok.jpg');
+      
     } catch (error) {
       console.error('Error loading map:', error);
       setError('Failed to load map image');
       // Fallback to local image
-      setMapImage('/map_test.png');
+      setMapImage('/map_ok.jpg');
     } finally {
       setLoading(false);
     }
@@ -149,18 +181,24 @@ const HeatmapAnalytics = () => {
       // Clear canvas
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       
-      // Draw map background
+      // Draw map background - maintain aspect ratio and fill canvas
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      
+      // Draw grid lines first (before heatmap) - only if enabled
+      if (heatmapSettings.showGrid) {
+        drawGridLines(ctx, canvas);
+      }
       
       if (data.length === 0) return;
       
       // Create heatmap points array
       const heatmapPoints = data.map(point => {
         // Convert coordinates from UWB space to canvas space
-        // UWB: x(0-3320), y(0-6900), origin bottom-left
+        // NEW COORDINATE SYSTEM:
+        // UWB: X is vertical (0-3320, increases bottom to top), Y is horizontal (0-6900, increases left to right)
         // Canvas: origin top-left
-        const canvasX = (point.x / MAP_CONFIG.maxX) * canvas.width;
-        const canvasY = canvas.height - (point.y / MAP_CONFIG.maxY) * canvas.height;
+        const canvasX = (point.y / MAP_CONFIG.maxY) * canvas.width;  // Y maps to canvas X (horizontal)
+        const canvasY = canvas.height - (point.x / MAP_CONFIG.maxX) * canvas.height; // X maps to canvas Y (vertical, flipped)
         
         return {
           x: canvasX,
@@ -179,15 +217,18 @@ const HeatmapAnalytics = () => {
       const heatmapData = createHeatmapData(heatmapPoints, canvas.width, canvas.height);
       drawHeatmapFromData(heatmapCtx, heatmapData, canvas.width, canvas.height);
       
-      // Overlay heatmap on main canvas with blend mode
-      ctx.globalCompositeOperation = 'multiply';
+      // Overlay heatmap on main canvas with better blend mode
+      ctx.globalCompositeOperation = 'source-over'; // Normal blending for better color visibility
       ctx.globalAlpha = heatmapSettings.opacity;
       ctx.drawImage(heatmapCanvas, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1.0;
       
-      // Draw data points as small dots
-      drawDataPoints(ctx, heatmapPoints);
+      // Draw data points for better visibility - only if enabled
+      // Removed data points rendering to show only heatmap colors
+      // if (heatmapSettings.showDataPoints) {
+      //   drawDataPoints(ctx, heatmapPoints);
+      // }
       
       // Draw coordinate info
       drawCoordinateInfo(ctx, canvas, data);
@@ -197,23 +238,33 @@ const HeatmapAnalytics = () => {
   };
 
   const createHeatmapData = (points, width, height) => {
-    const gridSize = 10; // Smaller grid for higher resolution
+    const gridSize = 5; // Smaller grid for higher resolution
     const gridWidth = Math.ceil(width / gridSize);
     const gridHeight = Math.ceil(height / gridSize);
     const grid = Array(gridHeight).fill().map(() => Array(gridWidth).fill(0));
     
-    // Count points in each grid cell
+    // Count points in each grid cell with extended influence
     points.forEach(point => {
-      const gridX = Math.floor(point.x / gridSize);
-      const gridY = Math.floor(point.y / gridSize);
+      const centerGridX = Math.floor(point.x / gridSize);
+      const centerGridY = Math.floor(point.y / gridSize);
+      const influence = 3; // Extend influence to surrounding cells
       
-      if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
-        grid[gridY][gridX] += point.intensity;
+      for (let dy = -influence; dy <= influence; dy++) {
+        for (let dx = -influence; dx <= influence; dx++) {
+          const gridX = centerGridX + dx;
+          const gridY = centerGridY + dy;
+          
+          if (gridX >= 0 && gridX < gridWidth && gridY >= 0 && gridY < gridHeight) {
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const weight = Math.exp(-distance * distance / (2 * influence * influence));
+            grid[gridY][gridX] += point.intensity * weight;
+          }
+        }
       }
     });
     
     // Apply Gaussian blur for smoother heatmap
-    return applyGaussianBlur(grid, 2);
+    return applyGaussianBlur(grid, 3); // Increased blur radius
   };
 
   const applyGaussianBlur = (grid, radius) => {
@@ -248,7 +299,7 @@ const HeatmapAnalytics = () => {
   };
 
   const drawHeatmapFromData = (ctx, heatmapData, width, height) => {
-    const gridSize = 10;
+    const gridSize = 5; // Smaller grid for smoother heatmap
     const maxValue = Math.max(...heatmapData.flat());
     
     if (maxValue === 0) return;
@@ -263,13 +314,17 @@ const HeatmapAnalytics = () => {
         
         if (gridY < heatmapData.length && gridX < heatmapData[0].length) {
           const intensity = heatmapData[gridY][gridX] / maxValue;
-          const color = getHeatmapColor(intensity);
           
-          const index = (y * width + x) * 4;
-          data[index] = color.r;     // Red
-          data[index + 1] = color.g; // Green
-          data[index + 2] = color.b; // Blue
-          data[index + 3] = color.a; // Alpha
+          // Only draw if there's meaningful intensity for cleaner look
+          if (intensity > 0.02) {
+            const color = getHeatmapColor(intensity);
+            
+            const index = (y * width + x) * 4;
+            data[index] = color.r;     // Red
+            data[index + 1] = color.g; // Green
+            data[index + 2] = color.b; // Blue
+            data[index + 3] = color.a; // Alpha
+          }
         }
       }
     }
@@ -310,8 +365,8 @@ const HeatmapAnalytics = () => {
   };
 
   const drawDataPoints = (ctx, points) => {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
     ctx.lineWidth = 1;
     
     points.forEach(point => {
@@ -322,27 +377,133 @@ const HeatmapAnalytics = () => {
     });
   };
 
+  const drawGridLines = (ctx, canvas) => {
+    // Grid configuration - made bolder
+    const majorGridSpacing = 80; // Major grid every 80 pixels  
+    const minorGridSpacing = 40;  // Minor grid every 40 pixels
+    
+    // Calculate spacing based on map coordinates (with swapped axes)
+    const xMajorSpacing = (MAP_CONFIG.maxY / canvas.width) * majorGridSpacing; // Y maps to canvas X
+    const yMajorSpacing = (MAP_CONFIG.maxX / canvas.height) * majorGridSpacing; // X maps to canvas Y
+    const xMinorSpacing = (MAP_CONFIG.maxY / canvas.width) * minorGridSpacing;
+    const yMinorSpacing = (MAP_CONFIG.maxX / canvas.height) * minorGridSpacing;
+    
+    ctx.save();
+    
+    // Minor grid lines (stronger than before)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'; // Increased opacity
+    ctx.lineWidth = 1; // Increased width
+    ctx.setLineDash([3, 6]);
+    
+    // Vertical minor lines
+    for (let x = minorGridSpacing; x < canvas.width; x += minorGridSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    
+    // Horizontal minor lines  
+    for (let y = minorGridSpacing; y < canvas.height; y += minorGridSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+    
+    // Major grid lines (much stronger)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; // Increased opacity
+    ctx.lineWidth = 2; // Increased width
+    ctx.setLineDash([6, 3]);
+    
+    // Add shadow for better visibility
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+    ctx.shadowBlur = 2;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 1;
+    
+    // Vertical major lines with labels
+    for (let x = majorGridSpacing; x < canvas.width; x += majorGridSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+      
+      // Add coordinate label (Y coordinate because X canvas maps to Y UWB)
+      const mapY = Math.round((x / canvas.width) * MAP_CONFIG.maxY);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.font = 'bold 11px Arial';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.strokeText(`Y:${mapY}`, x + 3, 15);
+      ctx.fillText(`Y:${mapY}`, x + 3, 15);
+    }
+    
+    // Horizontal major lines with labels
+    for (let y = majorGridSpacing; y < canvas.height; y += majorGridSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+      
+      // Add coordinate label (X coordinate because Y canvas maps to X UWB, flipped)
+      const mapX = Math.round(MAP_CONFIG.maxX - (y / canvas.height) * MAP_CONFIG.maxX);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.font = 'bold 11px Arial';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.strokeText(`X:${mapX}`, 3, y - 3);
+      ctx.fillText(`X:${mapX}`, 3, y - 3);
+    }
+    
+    // Corner labels for reference (updated coordinate system)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.font = 'bold 13px Arial';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.lineWidth = 2;
+    
+    // Top-left: X=3320, Y=0
+    ctx.strokeText('(X:3320,Y:0)', 8, 18);
+    ctx.fillText('(X:3320,Y:0)', 8, 18);
+    
+    // Top-right: X=3320, Y=6900
+    ctx.strokeText('(X:3320,Y:6900)', canvas.width - 120, 18);
+    ctx.fillText('(X:3320,Y:6900)', canvas.width - 120, 18);
+    
+    // Bottom-left: X=0, Y=0
+    ctx.strokeText('(X:0,Y:0)', 8, canvas.height - 8);
+    ctx.fillText('(X:0,Y:0)', 8, canvas.height - 8);
+    
+    // Bottom-right: X=0, Y=6900
+    ctx.strokeText('(X:0,Y:6900)', canvas.width - 100, canvas.height - 8);
+    ctx.fillText('(X:0,Y:6900)', canvas.width - 100, canvas.height - 8);
+    
+    ctx.restore();
+  };
+
   const drawCoordinateInfo = (ctx, canvas, data) => {
     if (data.length === 0) return;
     
     // Draw legend
-    const legendX = canvas.width - 150;
+    const legendX = canvas.width - 200;
     const legendY = 20;
     
     ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.fillRect(legendX - 10, legendY - 10, 140, 80);
+    ctx.fillRect(legendX - 10, legendY - 10, 190, 100);
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.strokeRect(legendX - 10, legendY - 10, 140, 80);
+    ctx.strokeRect(legendX - 10, legendY - 10, 190, 100);
     
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
     ctx.font = '12px Arial';
     ctx.fillText(`Data Points: ${data.length}`, legendX, legendY + 10);
     
+    // Update coordinate ranges for new system
     const xRange = `X: ${Math.min(...data.map(p => p.x)).toFixed(0)} - ${Math.max(...data.map(p => p.x)).toFixed(0)}`;
     const yRange = `Y: ${Math.min(...data.map(p => p.y)).toFixed(0)} - ${Math.max(...data.map(p => p.y)).toFixed(0)}`;
     
     ctx.fillText(xRange, legendX, legendY + 30);
     ctx.fillText(yRange, legendX, legendY + 50);
+    ctx.fillText('X: vertical ↑, Y: horizontal →', legendX, legendY + 70);
   };
 
   const handleFilterChange = (field, value) => {
@@ -433,7 +594,7 @@ const HeatmapAnalytics = () => {
                       <Form.Control
                         type="number"
                         min="1"
-                        max="1000"
+                        max="10000"
                         value={filters.limit}
                         onChange={(e) => handleFilterChange('limit', parseInt(e.target.value))}
                       />
@@ -479,8 +640,8 @@ const HeatmapAnalytics = () => {
                           onClick={loadMapImage}
                           className="me-2"
                         >
-                          <i className="fas fa-sync-alt me-2"></i>
-                          Reload Map
+                          <i className="fas fa-image me-2"></i>
+                          Reload Map & Resize
                         </Button>
                       </div>
                       <div className="mt-2">
@@ -548,7 +709,7 @@ const HeatmapAnalytics = () => {
 
               {/* Heatmap Canvas Container */}
               <div className="text-center mb-3">
-                <div className="position-relative d-inline-block">
+                <div className="position-relative d-inline-block" style={{ maxWidth: '100%', overflow: 'auto' }}>
                   <canvas
                     ref={canvasRef}
                     width={MAP_CONFIG.canvasWidth}
@@ -558,7 +719,9 @@ const HeatmapAnalytics = () => {
                       borderRadius: '8px',
                       maxWidth: '100%',
                       height: 'auto',
-                      boxShadow: '0 4px 8px rgba(0,0,0,0.1)'
+                      boxShadow: '0 4px 8px rgba(0,0,0,0.1)',
+                      display: 'block',
+                      margin: '0 auto' // Center the canvas
                     }}
                   />
                   {loading && (
@@ -607,7 +770,7 @@ const HeatmapAnalytics = () => {
                       </div>
 
                       {/* Opacity Control */}
-                      <div>
+                      <div className="mb-3">
                         <Form.Label className="small mb-1">
                           Opacity: {Math.round(heatmapSettings.opacity * 100)}%
                         </Form.Label>
@@ -624,6 +787,28 @@ const HeatmapAnalytics = () => {
                         <div className="d-flex justify-content-between">
                           <small className="text-muted">Transparent</small>
                           <small className="text-muted">Opaque</small>
+                        </div>
+                      </div>
+
+                      {/* Display Options */}
+                      <div>
+                        <Form.Label className="small mb-2">Display Options</Form.Label>
+                        <div className="mb-2">
+                          <Form.Check
+                            type="switch"
+                            id="show-grid-switch"
+                            label="Show coordinate grid"
+                            checked={heatmapSettings.showGrid}
+                            onChange={(e) => setHeatmapSettings(prev => ({
+                              ...prev,
+                              showGrid: e.target.checked
+                            }))}
+                          />
+                        </div>
+                        <div>
+                          <small className="text-muted">
+                            Data points disabled - showing heat colors only
+                          </small>
                         </div>
                       </div>
                     </Card.Body>
@@ -658,9 +843,15 @@ const HeatmapAnalytics = () => {
                       {/* Coordinate Info */}
                       <div className="text-muted">
                         <small>
-                          <strong>Coordinates:</strong> X(0-{MAP_CONFIG.maxX}), Y(0-{MAP_CONFIG.maxY})<br/>
-                          <strong>Origin:</strong> Bottom-Left corner<br/>
-                          <strong>Canvas:</strong> {MAP_CONFIG.canvasWidth}×{MAP_CONFIG.canvasHeight}px
+                          <strong>Coordinates:</strong> X(0-{MAP_CONFIG.maxX}) vertical ↑, Y(0-{MAP_CONFIG.maxY}) horizontal →<br/>
+                          <strong>Origin:</strong> Bottom-Left corner (X:0,Y:0)<br/>
+                          <strong>Canvas:</strong> {MAP_CONFIG.canvasWidth}×{MAP_CONFIG.canvasHeight}px<br/>
+                          {MAP_CONFIG.imageWidth && (
+                            <>
+                              <strong>Image:</strong> {MAP_CONFIG.imageWidth}×{MAP_CONFIG.imageHeight}px (ratio: {MAP_CONFIG.aspectRatio?.toFixed(2)})<br/>
+                            </>
+                          )}
+                          <strong>Map:</strong> /map_ok.jpg
                         </small>
                       </div>
                     </Card.Body>
