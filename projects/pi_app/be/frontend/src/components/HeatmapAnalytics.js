@@ -484,26 +484,7 @@ const HeatmapAnalytics = () => {
   const drawCoordinateInfo = (ctx, canvas, data) => {
     if (data.length === 0) return;
     
-    // Draw legend
-    const legendX = canvas.width - 200;
-    const legendY = 20;
-    
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.fillRect(legendX - 10, legendY - 10, 190, 100);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.strokeRect(legendX - 10, legendY - 10, 190, 100);
-    
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    ctx.font = '12px Arial';
-    ctx.fillText(`Data Points: ${data.length}`, legendX, legendY + 10);
-    
-    // Update coordinate ranges for new system
-    const xRange = `X: ${Math.min(...data.map(p => p.x)).toFixed(0)} - ${Math.max(...data.map(p => p.x)).toFixed(0)}`;
-    const yRange = `Y: ${Math.min(...data.map(p => p.y)).toFixed(0)} - ${Math.max(...data.map(p => p.y)).toFixed(0)}`;
-    
-    ctx.fillText(xRange, legendX, legendY + 30);
-    ctx.fillText(yRange, legendX, legendY + 50);
-    ctx.fillText('X: vertical ↑, Y: horizontal →', legendX, legendY + 70);
+    // Legend removed - displaying only heatmap without annotations
   };
 
   const handleFilterChange = (field, value) => {
